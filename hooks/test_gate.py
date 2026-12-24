@@ -55,11 +55,67 @@ class Gate(unittest.TestCase):
         script = pathlib.Path(GATE).with_name("factory.py")
         with tempfile.TemporaryDirectory() as repo:
             pathlib.Path(repo, ".factory.json").write_text("{}")
-            for verb in ("stage", "lint", "archive"):
+            for verb in ("stage", "lint", "archive", "verify"):
                 self.assertEqual(self.decide(f'python3 -I "{script}" {verb}', repo), "allow")
             for command in (f'python3 "{script}" stage', f'python3 -I "{script}" other',
                             "python3 -I hooks/factory.py stage", f'python3 -I "{script}" lint x'):
                 self.assertIsNone(self.decide(command, repo))
+
+    def test_cards_need_a_recorded_pass(self):
+        script = pathlib.Path(GATE).with_name("factory.py")
+        with tempfile.TemporaryDirectory() as repo:
+            env = {**os.environ, "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_SYSTEM": os.devnull}
+
+            def git(*args):
+                subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.com", *args],
+                               cwd=repo, check=True, capture_output=True, env=env)
+
+            def save(name, text):
+                pathlib.Path(repo, name).write_text(text)
+                git("add", name)
+                git("commit", "-m", name)
+
+            def verify():
+                return subprocess.run([sys.executable, "-I", str(script), "verify"], cwd=repo, text=True, capture_output=True)
+
+            run, push = f'python3 -I "{script}" verify', "git push -u origin FT-2-x"
+            pr = "gh pr create --title t --body b"
+            git("init", "-b", "main")
+            save(".factory.json", '{"verify": ["test ! -f bad"]}')
+            self.assertIsNone(self.decide(run, repo))  # nobody has merged this list yet
+            git("update-ref", "refs/remotes/origin/main", "HEAD")
+            self.assertEqual(self.decide(run, repo), "allow")
+
+            git("switch", "-c", "FT-2-x")
+            save("bad", "")
+            self.assertEqual(verify().returncode, 1)
+            self.assertEqual([self.decide(c, repo) for c in (push, pr)], ["deny", "deny"])
+            git("rm", "bad")
+            self.assertIn("NOT RECORDED", verify().stdout)
+            git("commit", "-m", "fix")
+            self.assertIn("VERIFIED: all", verify().stdout)
+            self.assertIn("VERIFIED: these", verify().stdout)
+            self.assertEqual([self.decide(c, repo) for c in (push, pr)], ["allow", "allow"])
+
+            save("more", "")
+            self.assertEqual(self.decide(push, repo), "deny")
+            # An uncommitted edit does not switch the checks off, and neither does naming the branch from another one.
+            pathlib.Path(repo, ".factory.json").write_text("{}")
+            self.assertEqual(self.decide(push, repo), "deny")
+            git("checkout", ".factory.json")
+            git("switch", "-c", "spec/x")
+            self.assertEqual(self.decide(pr, repo), "allow")
+            self.assertEqual(self.decide(pr + " --head FT-2-x", repo), "deny")
+            self.assertEqual(self.decide(pr + " --head=o:FT-2-x", repo), "deny")
+            git("switch", "FT-2-x")
+
+            save(".factory.json", '{"verify": ["true"]}')
+            self.assertIsNone(self.decide(run, repo))
+            self.assertEqual(self.decide(push, repo), "deny")
+            verify()
+            self.assertEqual(self.decide(push, repo), "ask")
+            save(".factory.json", "{}")
+            self.assertEqual(self.decide(push, repo), "ask")
 
     def test_card_moves(self):
         def move(repo, **tool_input):

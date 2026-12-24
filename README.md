@@ -35,6 +35,23 @@ lines that are missing, unknown or circular (finished groups need no `Depends:`)
 Each card records what it depends on under its group in `tasks.md`, as `Depends: KEY-123` or `Depends: none`.
 Test it with `python3 hooks/test_factory.py`, and the migration script with `python3 hooks/test_convert_tasks.py`.
 
+## Checks
+
+`.factory.json` can list the commands every card must pass, run in order from the repository root:
+
+    "verify": ["npm ci", "npm run lint", "npm test", "./scripts/smoke.sh"]
+
+This is where a repository adds its own checks: an entry can be any command that finishes on its own and exits with
+an error on failure. `/factory:setup` proposes a list. `build` runs it with `factory.py verify`, fixes what
+fails and tries again, stopping after three failed runs in a row.
+
+A pass is recorded for the exact committed code. The gate blocks pushing a card or opening its PR without one, so
+any later change needs a new pass. Without a `verify` list, `build` runs the tests it finds and nothing is enforced.
+
+The list runs without asking when it matches the one on GitHub's default branch, as last fetched; otherwise your permission
+rules apply. Pushing a card that changes an existing list asks you first. Edits to the tests and scripts behind the
+list are left to the reviewer and to you.
+
 ## Archiving
 
 A finished change is archived: OpenSpec merges its requirements into `openspec/specs/` and moves it to
@@ -69,8 +86,8 @@ In repositories with a `.factory.json`, `hooks/gate.py`:
 - **Runs without asking:** `factory.py`, `openspec` except `init` and `archive`, reading (`status`, `diff`, `log`, `show`), `git fetch origin`, `add` by file name, `commit -m`,
   switching to `spec/` and `KEY-123-` branches, adding a feature worktree, pushing a `KEY-123-` branch,
   and `gh pr create` to this repository.
-- **Asks:** other pushes and PRs, commands that discard work, and Atlassian writes.
-- **Blocks:** `gh pr merge`.
+- **Asks:** other pushes and PRs, pushing a card that changes the `verify` list, commands that discard work, and Atlassian writes.
+- **Blocks:** `gh pr merge`, and a card's push or PR until its [checks](#checks) have passed.
 - **Leaves to your permission rules:** everything else, including any chained or substituted command.
 
 It reads command text, and allowed commits still run the repository's git hooks, so treat it as a guard
@@ -93,5 +110,5 @@ Create the cards interactively first. Then, for one card per run:
 
 With `FACTORY_UNATTENDED=1`, pushes and PRs outside the expected forms are blocked outright.
 Merging and other Atlassian writes stay blocked; card status moves are allowed. `Skill` lets the build
-run the OpenSpec and factory skills it depends on; without it the run stops. Add `--allowedTools` entries for your
-test commands.
+run the OpenSpec and factory skills it depends on; without it the run stops. The `verify`
+list needs no entry once it is on GitHub's default branch; add entries for any other command the build needs.

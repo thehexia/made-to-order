@@ -2,12 +2,14 @@
 
 Expected git, gh and openspec commands, and factory.py, are approved outright. Anything else gets no opinion (your normal permission
 rules apply), except merges (blocked), and pushes, PRs and destructive commands (held for approval).
+A card's push and PR are also blocked until the repository's `verify` commands have passed for that code.
 """
 import json
 import os
 import pathlib
 import re
 import shlex
+import subprocess
 import sys
 
 # Outside quotes only these characters pass, so nothing can chain, redirect, substitute or glob.
@@ -122,7 +124,7 @@ def expected_gh(args):
 
 def expected_script(args):
     """This plugin's own helper, and no other script."""
-    return (len(args) == 3 and args[0] == "-I" and args[2] in ("stage", "lint", "archive")
+    return (len(args) == 3 and args[0] == "-I" and args[2] in ("stage", "lint", "archive", "verify")
             and pathlib.Path(args[1]).is_absolute()
             and pathlib.Path(args[1]).resolve() == pathlib.Path(__file__).resolve().with_name("factory.py"))
 
@@ -143,6 +145,69 @@ def expected(argv):
     if argv[0] == "git":
         return expected_git(argv[1], argv[2:])
     return argv[0] == "gh" and expected_gh(argv[1:])
+
+
+def git(root, *args):
+    try:
+        ran = subprocess.run(["git", *args], cwd=root, text=True, capture_output=True, timeout=20, stdin=subprocess.DEVNULL)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    return ran.stdout.strip() if ran.returncode == 0 else None
+
+
+def checks(text):
+    """The `verify` value in the text of a .factory.json, or None without one."""
+    try:
+        return json.loads(text or "").get("verify") or None
+    except (ValueError, AttributeError):
+        return None
+
+
+def agreed_checks(root, commit):
+    """The checks as they were where `commit` left GitHub's default branch, which only a person can change."""
+    for ref in ("refs/remotes/origin/HEAD", "refs/remotes/origin/main", "refs/remotes/origin/master"):
+        if git(root, "rev-parse", "--verify", "--quiet", ref):
+            base = git(root, "merge-base", commit, ref)
+            return checks(git(root, "show", f"{base}:./.factory.json")) if base else None
+    return None
+
+
+def held(config, argv):
+    """A verdict against an otherwise expected push or PR, or against running the checks unasked."""
+    root = config.parent
+    if argv[0] == "python3":
+        ours = checks(config.read_text()) if argv[-1] == "verify" else None
+        # Approving this approves whatever the list says, so only the list a person merged runs unasked.
+        return (None, "") if ours is not None and ours != agreed_checks(root, "HEAD") else None
+    if argv[:2] == ["git", "push"]:
+        branch = argv[-1]
+    elif argv[:3] == ["gh", "pr", "create"]:
+        branch = git(root, "branch", "--show-current") or ""
+        for flag, value in zip(argv, argv[1:] + [""]):
+            if flag.split("=", 1)[0] == "--head":
+                branch = (flag.split("=", 1)[1] if "=" in flag else value).rsplit(":", 1)[-1]
+    else:
+        return None
+    if not re.fullmatch(CARD, branch):
+        return None
+    commit = f"refs/heads/{branch}"
+    # The committed list, so that an uncommitted edit cannot switch the checks off.
+    text = git(root, "show", f"{commit}:./.factory.json")
+    ours = checks(config.read_text() if text is None else text)
+    if ours is not None:
+        tree = git(root, "rev-parse", "--verify", "--quiet", commit + "^{tree}")
+        place = git(root, "rev-parse", "--git-path", "factory-verified")
+        try:
+            passed = (root / place).read_text().strip() if place else None
+        except OSError:
+            passed = None
+        if not tree or tree != passed:
+            return "deny", (f"Factory gate: the checks have not passed for the code on {branch}. "
+                            "Commit everything, run `factory.py verify`, and try again.")
+    agreed = agreed_checks(root, commit)
+    if argv[0] == "git" and agreed is not None and agreed != ours:
+        return "ask", f"Factory gate: {branch} changes the `verify` checks in .factory.json. Before: {agreed}. Now: {ours or 'none'}."
+    return None
 
 
 def card_move(config, tool_input):
@@ -177,7 +242,11 @@ def main():
     command = event.get("tool_input", {}).get("command", "")
     if re.search(r"\bgh\b[^;&|\n]*\bpr\s+merge\b", command):
         return "deny", "Factory gate: merging is left to a person."
-    if expected(words(command)):
+    argv = words(command)
+    if expected(argv):
+        verdict = held(config, argv)
+        if verdict:
+            return verdict if verdict[0] else None
         return "allow", "Factory gate: expected factory command."
 
     outward = re.search(r"\bgit\b[^;&|\n]*\bpush\b|\bgh\b[^;&|\n]*\bpr\s+create\b", command)

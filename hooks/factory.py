@@ -2,7 +2,8 @@
 
     factory.py stage     every feature, where it stands, and its cards, as JSON
     factory.py lint      what is wrong with each feature's files; exit status 1 if anything
-    factory.py archive   archive this worktree's change, once every task in it is done; the only one that writes
+    factory.py archive   archive this worktree's change, once every task in it is done
+    factory.py verify    run the repository's own checks, and record a pass for the committed code
 
 A feature is an OpenSpec change. In a worktree at .claude/worktrees/<name> it is the change called <name>.
 """
@@ -235,6 +236,50 @@ def archive(root):
     return 0
 
 
+def git(root, *argv):
+    code, out = run(root, "git", *argv)
+    return out.strip() if code == 0 else None
+
+
+def verify(root):
+    """Runs the `verify` commands in order, up to the first failure. gate.py wants a recorded pass before a push or PR."""
+    if not load_json(root / ".factory.json"):
+        print(".factory.json is not a JSON object.", file=sys.stderr)
+        return 2
+    checks = load_json(root / ".factory.json").get("verify") or []
+    if not isinstance(checks, list) or not all(isinstance(c, str) and c.strip() for c in checks):
+        print('`verify` in .factory.json must be a list of commands, such as ["npm test"].', file=sys.stderr)
+        return 2
+    if not checks:
+        print("No `verify` commands in .factory.json, so nothing was checked.")
+        return 0
+
+    def committed():
+        """The tree of HEAD, or None while the files differ from it."""
+        return git(root, "rev-parse", "HEAD^{tree}") if git(root, "status", "--porcelain") == "" else None
+
+    before = committed()
+    place = git(root, "rev-parse", "--git-path", "factory-verified")
+    record = root / place if place else None
+    if before and record and (read(record) or "").strip() == before:
+        print("VERIFIED: these checks already passed for exactly this code.")
+        return 0
+    for n, command in enumerate(checks, 1):
+        print(f"== {n}/{len(checks)}: {command}", flush=True)
+        code = subprocess.run(command, shell=True, cwd=root, stdin=subprocess.DEVNULL, stderr=subprocess.STDOUT).returncode
+        if code:
+            print(f"FAILED: `{command}` exited with {code}." + (" Later checks did not run." if n < len(checks) else ""))
+            return 1
+    if not before or not record:
+        print("PASSED, BUT NOT RECORDED: there are uncommitted changes. Commit them, then run this again before pushing.")
+    elif committed() != before:
+        print("PASSED, BUT NOT RECORDED: the code changed while the checks ran. See `git status`.")
+    else:
+        record.write_text(before + "\n", encoding="utf-8")
+        print("VERIFIED: all checks passed for the committed code.")
+    return 0
+
+
 def features(cwd):
     """From the main checkout the features live in worktrees; inside one, there are none below it."""
     base = factory_root(cwd)
@@ -246,8 +291,8 @@ def features(cwd):
 
 
 def main(argv):
-    if len(argv) != 1 or argv[0] not in ("stage", "lint", "archive"):
-        print("usage: factory.py stage|lint|archive", file=sys.stderr)
+    if len(argv) != 1 or argv[0] not in ("stage", "lint", "archive", "verify"):
+        print("usage: factory.py stage|lint|archive|verify", file=sys.stderr)
         return 2
     cwd = pathlib.Path.cwd().resolve()
     base = factory_root(cwd)
@@ -256,6 +301,8 @@ def main(argv):
         return 2
     if argv == ["archive"]:
         return archive(base)
+    if argv == ["verify"]:
+        return verify(base)
     found = features(cwd)
     if argv == ["stage"]:
         print(json.dumps({"features": found}, indent=2))

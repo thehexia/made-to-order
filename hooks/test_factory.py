@@ -168,6 +168,17 @@ class Factory(unittest.TestCase):
         (found,) = self.features()
         self.assertEqual((found["archived"], found["stage"], len(found["cards"])), (True, "build", 2))
 
+    def test_verify_stops_at_the_first_failure(self):
+        for config, code, want in (('{"jiraProject": "FT"}', 0, "nothing was checked"), ('{"verify": "npm test"}', 2, ""),
+                                   ("{", 2, ""), ('{"verify": ["echo one", "exit 3", "echo two"]}', 1, "`exit 3` exited with 3")):
+            with self.subTest(config):
+                self.write(".factory.json", config)
+                ran = self.script("verify")
+                self.assertEqual(ran.returncode, code)
+                self.assertIn(want, ran.stdout)
+        self.assertIn("\none\n", ran.stdout)
+        self.assertNotIn("\ntwo\n", ran.stdout)
+
     def test_outside_a_factory_repo(self):
         (self.repo / ".factory.json").unlink()
         self.assertEqual(self.script("stage").returncode, 2)

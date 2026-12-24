@@ -35,22 +35,41 @@ reason to stop building. Run `factory:sync` once before picking the first card.
    otherwise on the feature's `spec/` branch if it has commits not yet in the default branch; otherwise on
    the default branch.
 4. Move the card, and the Epic if it has not started, to `started`. Then run `openspec-apply-change` for this
-   change, limited to this card's task IDs: stop after them even though other tasks remain. Run the tests and show their output.
-5. Commit, then have the `factory:reviewer` subagent review the diff against the card's base branch.
-   Fix real findings and rerun the tests. Stop after two review rounds and report what remains.
+   change, limited to this card's task IDs: stop after them even though other tasks remain. Commit, then verify as described below.
+5. Have the `factory:reviewer` subagent review the diff against the card's base branch.
+   Fix real findings, commit and verify again. Stop after two review rounds and report what remains.
 6. Run `python3 -I "${CLAUDE_PLUGIN_ROOT}/hooks/factory.py" archive` alone. It archives the change, updating the
    main specs, only when every task is done on this branch, which is normally the last card. If it archives, stage
    and commit exactly the paths it prints. Never ask about it, and never archive any other way.
-   Then push and open a PR with `gh pr create`, titled `<KEY>: <summary>`, with the base set to the card branch used in step 3, or else
+   Verify once more; it returns at once if nothing changed. Then push and open a PR with `gh pr create`, titled `<KEY>: <summary>`, with the base set to the card branch used in step 3, or else
    the default branch (never the local `spec/` branch; its commits ride along in the PR).
    Never merge. Run the push and the PR command each on its own, as
    `git push -u origin <branch>` and `gh pr create --title "..." --base <base> --body-file <file>`.
 7. Move the card to `review`, then report the PR link.
 
+## Verify
+
+Run this alone, with the longest timeout Bash allows, or in the background if the checks take longer than that:
+
+    python3 -I "${CLAUDE_PLUGIN_ROOT}/hooks/factory.py" verify
+
+It runs the `verify` commands in `.factory.json`, and the gate blocks a card's push and PR until its last line starts
+with `VERIFIED` for the committed code.
+
+- `FAILED`: find the cause, fix it, commit and run it again. After three failed runs in a row, stop and report
+  what still fails, what you tried and what you think is wrong. Do not push.
+- `PASSED, BUT NOT RECORDED`: commit this card's files and run it again. If what is left is not this card's, or
+  the checks themselves leave files behind, stop and ask.
+- No `verify` commands: run the repository's tests yourself, show their output, and say with the PR link that no
+  checks are enforced here and `/factory:setup` can add them.
+
+Fix the code, never the check: do not edit `verify`, a check's script or its settings, or skip or loosen a test, to
+get a pass. If a check is wrong, or fails without this card's changes too, stop and say so.
+
 ## After a card
 
 - With `all`, go on to the next card. Each still gets its own branch, review and PR.
-  Stop the whole run, and say why and which cards remain, if tests still fail, the reviewer's findings are
+  Stop the whole run, and say why and which cards remain, if the checks still fail, the reviewer's findings are
   unresolved after two rounds, a push or PR fails, a card depends on two or more unmerged branches,
   or the work needs a decision the spec does not answer. Never build on top of a card that failed.
   End with a table of cards, PR links and each PR's base.
