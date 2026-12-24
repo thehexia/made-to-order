@@ -5,8 +5,15 @@ then one reviewed pull request per card.
 
 ## Install
 
-    claude plugin marketplace add thehexia/claudeflow
-    claude plugin install factory@claudeflow
+    claude plugin marketplace add thehexia/made-to-order
+    claude plugin install factory@made-to-order
+
+Codex support is unfinished: the gate loads there, but it is untested in a live session and the skills still name Claude Code tools. To try it:
+
+    codex plugin marketplace add thehexia/made-to-order
+    codex plugin add factory@made-to-order
+
+Then review and trust its two hooks in Codex. Until you do, Codex skips them and nothing is gated.
 
 Needs `gh` (logged in), the Atlassian connector, `python3`, and `openspec`
 (`npm install -g @fission-ai/openspec`; tried with 1.9.0 and 2.4.2).
@@ -89,6 +96,10 @@ In repositories with a `.factory.json`, `hooks/gate.py`:
 - **Asks:** other pushes and PRs, pushing a card that changes the `verify` list, commands that discard work, and Atlassian writes.
 - **Blocks:** `gh pr merge`, and a card's push or PR until its [checks](#checks) have passed.
 - **Leaves to your permission rules:** everything else, including any chained or substituted command.
+
+In Codex the same rules apply through `hooks/codex.json`, with two differences. Codex ignores a hook that asks, so
+whatever would ask is blocked instead, with a note to do it yourself. That includes creating Jira cards. Commands that
+run without asking here skip Codex's prompt too, when it has one. The Atlassian server's name must contain `atlassian`.
 
 It reads command text, and allowed commits still run the repository's git hooks, so treat it as a guard
 against mistakes, not a security boundary. Protect your default branch on GitHub.

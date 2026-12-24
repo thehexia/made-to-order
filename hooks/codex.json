@@ -1,0 +1,26 @@
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash|mcp__.*[Aa]tlassian.*__(transitionJiraIssue|createJiraIssue|executeWrite|executeDestructive)",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -I \"${PLUGIN_ROOT}/hooks/gate.py\" codex"
+          }
+        ]
+      }
+    ],
+    "PermissionRequest": [
+      {
+        "matcher": "Bash|mcp__.*[Aa]tlassian.*__(transitionJiraIssue|createJiraIssue|executeWrite|executeDestructive)",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -I \"${PLUGIN_ROOT}/hooks/gate.py\" codex"
+          }
+        ]
+      }
+    ]
+  }
+}

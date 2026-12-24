@@ -51,6 +51,39 @@ class Gate(unittest.TestCase):
                         self.assertEqual(self.decide(command, repo), want)
             self.assertEqual(self.decide("git push origin main", repo, {"FACTORY_UNATTENDED": "1"}), "deny")
 
+    def test_codex(self):
+        def codex(hook, command, cwd):
+            event = {"hook_event_name": hook, "tool_name": "Bash", "cwd": cwd, "tool_input": {"command": command}}
+            out = subprocess.run([sys.executable, "-I", GATE, "codex"], input=json.dumps(event), text=True, capture_output=True,
+                                 check=True, env={**os.environ, "FACTORY_UNATTENDED": ""}).stdout
+            if not out:
+                return None
+            said = json.loads(out)["hookSpecificOutput"]
+            self.assertEqual(said["hookEventName"], hook)
+            return said["permissionDecision"] if hook == "PreToolUse" else said["decision"]["behavior"]
+
+        # Codex runs the call when PreToolUse says "ask", so that answer must never appear.
+        before = {"allow": None, None: None, "ask": "deny", "deny": "deny"}
+        request = {"allow": "allow", None: None, "ask": None, "deny": "deny"}
+        with tempfile.TemporaryDirectory() as repo:
+            pathlib.Path(repo, ".factory.json").write_text("{}")
+            for want, commands in CASES.items():
+                for command in commands:
+                    with self.subTest(command=command):
+                        self.assertEqual(codex("PreToolUse", command, repo), before[want])
+                        self.assertEqual(codex("PermissionRequest", command, repo), request[want])
+
+    def test_codex_packaging(self):
+        root = pathlib.Path(GATE).parents[1]
+        claude, codex = (json.loads((root / d / "plugin.json").read_text()) for d in (".claude-plugin", ".codex-plugin"))
+        self.assertEqual([codex[k] for k in ("name", "version", "description")], [claude[k] for k in ("name", "version", "description")])
+        hooks = json.loads((root / codex["hooks"]).read_text())["hooks"]
+        ours = json.loads((root / "hooks/hooks.json").read_text())["hooks"]["PreToolUse"][0]
+        self.assertEqual(set(hooks), {"PreToolUse", "PermissionRequest"})
+        for [entry] in hooks.values():
+            self.assertEqual(entry["matcher"], ours["matcher"])
+            self.assertTrue(entry["hooks"][0]["command"].endswith("gate.py\" codex"))
+
     def test_only_its_own_script(self):
         script = pathlib.Path(GATE).with_name("factory.py")
         with tempfile.TemporaryDirectory() as repo:

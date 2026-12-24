@@ -3,6 +3,9 @@
 Expected git, gh and openspec commands, and factory.py, are approved outright. Anything else gets no opinion (your normal permission
 rules apply), except merges (blocked), and pushes, PRs and destructive commands (held for approval).
 A card's push and PR are also blocked until the repository's `verify` commands have passed for that code.
+
+`decide` holds the rules and knows nothing about vendors. `answer` puts its verdict in the words of the agent that
+called: `gate.py` for Claude Code (hooks.json), `gate.py codex` for Codex (codex.json).
 """
 import json
 import os
@@ -225,8 +228,8 @@ def card_move(config, tool_input):
         return False
 
 
-def main():
-    event = json.load(sys.stdin)
+def decide(event):
+    """The verdict on one tool call: None, or allow, ask or deny with the reason."""
     cwd = pathlib.Path(event.get("cwd") or ".").resolve()
     config = next((d / ".factory.json" for d in (cwd, *cwd.parents) if (d / ".factory.json").is_file()), None)
     if config is None:
@@ -261,10 +264,30 @@ def main():
     return None
 
 
-verdict = main()
-if verdict:
-    print(json.dumps({"hookSpecificOutput": {
-        "hookEventName": "PreToolUse",
-        "permissionDecision": verdict[0],
-        "permissionDecisionReason": verdict[1],
-    }}))
+def answer(vendor, hook, verdict):
+    """The verdict as this vendor's hook output, or None to leave the call to its normal permission rules."""
+    if verdict is None:
+        return None
+    decision, reason = verdict
+    if vendor == "claude":
+        return {"hookEventName": hook, "permissionDecision": decision, "permissionDecisionReason": reason}
+    if hook == "PermissionRequest":
+        # Codex is about to ask the person, which is all an "ask" wants.
+        if decision == "ask":
+            return None
+        return {"hookEventName": hook, "decision": {"behavior": "allow"} if decision == "allow"
+                else {"behavior": "deny", "message": reason}}
+    if decision == "allow":
+        return None  # PermissionRequest approves it, if Codex asks at all.
+    if decision == "ask":
+        # Codex runs the call anyway when a hook answers "ask", so refuse and hand it to the person.
+        reason += " Codex cannot ask about this here. Stop, and tell the user exactly what to run or do themselves."
+    return {"hookEventName": hook, "permissionDecision": "deny", "permissionDecisionReason": reason}
+
+
+if __name__ == "__main__":
+    event = json.load(sys.stdin)
+    vendor = sys.argv[1] if len(sys.argv) > 1 else "claude"
+    output = answer(vendor, event.get("hook_event_name", "PreToolUse"), decide(event))
+    if output:
+        print(json.dumps({"hookSpecificOutput": output}))
