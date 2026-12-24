@@ -30,9 +30,18 @@ card with its pull request. It reads the repository and `gh`, and refreshes afte
 
 ## Gates
 
-In repositories with a `.factory.json`, hooks ask before Atlassian writes, `git push` and
-`gh pr create`, and block `gh pr merge`. They match command text, so treat them as a guard
-against mistakes, not a security boundary. Use branch protection for that.
+In repositories with a `.factory.json`, `hooks/gate.py`:
+
+- **Runs without asking:** reading (`status`, `diff`, `log`, `show`), `add` by file name, `commit -m`,
+  switching to `spec/` and `KEY-123-` branches, adding a feature worktree, pushing a `KEY-123-` branch,
+  and `gh pr create` to this repository.
+- **Asks:** other pushes and PRs, commands that discard work, and Atlassian writes.
+- **Blocks:** `gh pr merge`.
+- **Leaves to your permission rules:** everything else, including any chained or substituted command.
+
+It reads command text, and allowed commits still run the repository's git hooks, so treat it as a guard
+against mistakes, not a security boundary. Protect your default branch on GitHub.
+Test it with `python3 hooks/test_gate.py`.
 
 ## Unattended runs
 
@@ -42,6 +51,6 @@ Create the cards interactively first. Then, for one card per run:
       --permission-mode acceptEdits \
       --allowedTools "Bash(git:*)" "Bash(gh pr create:*)"
 
-With `FACTORY_UNATTENDED=1`, pushing a card branch (`KEY-123-...`) and opening a PR are no longer
-held for approval. Merging, other pushes and Atlassian writes stay blocked. Add `--allowedTools`
+With `FACTORY_UNATTENDED=1`, pushes and PRs outside the expected forms are blocked outright.
+Merging and Atlassian writes stay blocked. Add `--allowedTools`
 entries for your test commands.

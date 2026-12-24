@@ -5,6 +5,11 @@ disable-model-invocation: true
 argument-hint: "[feature description | EPIC-KEY]"
 ---
 
+## Running git and gh
+
+Run each `git` or `gh` command alone: no `cd`, `-C`, `&&`, pipes or `$(...)`. The gate approves only that
+shape. Stage files by name, and give commit messages as `-m` arguments (one per paragraph, no newlines).
+
 Do exactly one stage, then stop. Input: $ARGUMENTS
 
 ## Work in the feature's worktree

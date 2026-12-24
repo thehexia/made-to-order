@@ -5,6 +5,11 @@ disable-model-invocation: true
 argument-hint: "[CARD-KEY]"
 ---
 
+## Running git and gh
+
+Run each `git` or `gh` command alone: no `cd`, `-C`, `&&`, pipes or `$(...)`. The gate approves only that
+shape. Stage files by name, and give commit messages as `-m` arguments (one per paragraph, no newlines).
+
 Implement the card $ARGUMENTS. If no key is given, take the next card in dependency order that has no PR.
 
 Work in the feature's worktree (`.claude/worktrees/<slug>`, see `git worktree list`). If the session is

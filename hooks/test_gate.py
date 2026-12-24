@@ -1,0 +1,57 @@
+import json
+import os
+import pathlib
+import subprocess
+import sys
+import tempfile
+import unittest
+
+GATE = str(pathlib.Path(__file__).with_name("gate.py"))
+
+CASES = {
+    "allow": [
+        "git status -sb", "git diff --stat main...HEAD", "git log --oneline -5",
+        "git add specs/001-x/spec.md .factory.json", "git commit -m 'spec(x): plan' -m 'Co-Authored-By: C <a@b.c>'",
+        "git switch -c NZRO-2-login spec/login", "git worktree add .claude/worktrees/login -b spec/login main",
+        "git push -u origin NZRO-2-login", "gh auth status",
+        'gh pr create --title "NZRO-2: login (form)" --base main --body-file /tmp/body.md',
+    ],
+    # Falls through to the normal permission rules.
+    None: [
+        "git status && rm -rf x", "git status\nrm -rf x", 'git commit -m "$(cat ~/.ssh/id)"', "git commit -m `id`",
+        "git log > out", "git diff --output=/tmp/x", "git diff /etc/passwd /dev/null", "git -c core.pager=sh log",
+        "git -C /other status", "git config alias.st '!sh'", "git commit --no-verify -m x", "git commit --amend -m x",
+        "git add .", "git add -A", "git add -f .env", "git add .env", "git checkout -- .", "git remote set-url origin x",
+        "git diff {--output=x,y}", "gh auth status -t", "gh api repos/a/b", "ls",
+    ],
+    "ask": [
+        "git push origin main", "git push --force origin NZRO-2-x", "git push -u origin NZRO-2-x:main",
+        "git push -u origin NZRO-2-x && ls", "gh pr create --repo other/repo --title t", "git reset --hard",
+        "git worktree remove x", "gh pr create --title t --body-file ~/.ssh/id_rsa",
+    ],
+    "deny": ["gh pr merge 3", "git status; gh pr merge 3"],
+}
+
+
+class Gate(unittest.TestCase):
+    def decide(self, command, cwd, env=None):
+        event = {"tool_name": "Bash", "cwd": cwd, "tool_input": {"command": command}}
+        out = subprocess.run([sys.executable, "-I", GATE], input=json.dumps(event), text=True,
+                             capture_output=True, check=True, env={**os.environ, "FACTORY_UNATTENDED": "", **(env or {})}).stdout
+        return json.loads(out)["hookSpecificOutput"]["permissionDecision"] if out else None
+
+    def test_cases(self):
+        with tempfile.TemporaryDirectory() as repo:
+            pathlib.Path(repo, ".factory.json").write_text("{}")
+            for want, commands in CASES.items():
+                for command in commands:
+                    with self.subTest(command=command):
+                        self.assertEqual(self.decide(command, repo), want)
+            self.assertEqual(self.decide("git push origin main", repo, {"FACTORY_UNATTENDED": "1"}), "deny")
+
+    def test_silent_outside_a_factory_repo(self):
+        with tempfile.TemporaryDirectory() as other:
+            self.assertIsNone(self.decide("git push -u origin NZRO-2-x", other))
+
+
+unittest.main()
