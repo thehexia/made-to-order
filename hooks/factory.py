@@ -86,9 +86,9 @@ def cycle(graph):
     return next(filter(None, (walk(k, []) for k in graph)), None)
 
 
-def lint(proposal, tasks, found, project):
+def lint(proposal, tasks, found, at, project):
     """(file, problem) pairs for what OpenSpec's own validation does not cover."""
-    if not EPIC.search(proposal):
+    if at != "propose" and not EPIC.search(proposal):
         yield "proposal.md", "no `Epic: KEY-123` line"
     if TASK.search(re.split(r"^## ", tasks, maxsplit=1, flags=re.M)[0]):
         yield "tasks.md", "tasks outside any `## ` group, so no card would include them"
@@ -120,10 +120,21 @@ def lint(proposal, tasks, found, project):
         yield "tasks.md", "dependency cycle: " + " -> ".join(loop)
 
 
+def is_worktree(root):
+    return root.parent.name == "worktrees" and root.parent.parent.name == ".claude"
+
+
+def written(folder):
+    """The planning files that exist so far, in the order OpenSpec writes them."""
+    has = {"proposal": (folder / "proposal.md").is_file(), "specs": any((folder / "specs").glob("**/*.md")),
+           "design": (folder / "design.md").is_file(), "tasks": (folder / "tasks.md").is_file()}
+    return [name for name, there in has.items() if there]
+
+
 def changes(root):
     """(name, folder, archived) for the worktree's own change, or for every active one outside a worktree."""
     home = root / "openspec" / "changes"
-    if root.parent.name == "worktrees" and root.parent.parent.name == ".claude":
+    if is_worktree(root):
         if (home / root.name).is_dir():
             return [(root.name, home / root.name, False)]
         old = sorted(d for d in (home / "archive").glob("*") if re.fullmatch(rf"\d{{4}}-\d\d-\d\d-{re.escape(root.name)}", d.name))
@@ -132,19 +143,29 @@ def changes(root):
 
 
 def features_in(base, root, project):
-    for name, folder, archived in changes(root):
+    branch = run(root, "git", "branch", "--show-current")[1].strip()
+    where = "" if root == base else root.relative_to(base).as_posix()
+    known = changes(root)
+    # /factory:feature makes the worktree before OpenSpec makes the change.
+    if not known and is_worktree(root) and branch == f"spec/{root.name}" and (root / "openspec" / "config.yaml").is_file():
+        yield {"feature": root.name, "worktree": where, "branch": branch, "epic": "", "stage": "propose", "written": [],
+               "archived": False, "cards": [], "problems": []}
+    for name, folder, archived in known:
         proposal, tasks = read(folder / "proposal.md") or "", read(folder / "tasks.md") or ""
         found = list(groups(tasks))
         epic = EPIC.search(proposal)
-        where = folder.relative_to(base).as_posix()
+        at = stage(folder, found)
+        path = folder.relative_to(base).as_posix()
         yield {
             "feature": name,
-            "worktree": "" if root == base else root.relative_to(base).as_posix(),
+            "worktree": where,
+            "branch": branch,
             "epic": epic[1] if epic else "",
-            "stage": stage(folder, found),
+            "stage": at,
+            "written": written(folder),
             "archived": archived,
             "cards": [{k: g[k] for k in ("key", "group", "depends", "done", "total")} for g in found if g["key"]],
-            "problems": [f"{where}/{file}: {text}" for file, text in lint(proposal, tasks, found, project)],
+            "problems": [f"{path}/{file}: {text}" for file, text in lint(proposal, tasks, found, at, project)],
         }
 
 

@@ -26,9 +26,11 @@ several features, ask which one.
 
 | `stage` | Run | Ask the user to check |
 |---|---|---|
-| propose | `openspec-propose`, to finish the existing change of that name | scope, requirements, approach, and groups small enough to be one PR |
+| propose | `openspec-propose` with the worktree's name, to finish that change or start it | scope, requirements, approach, and groups small enough to be one PR |
 | cards | `factory:cards` | the card list |
 | build | `factory:sync` only | tell them to run `/factory:build` if cards remain |
+
+At `propose`, `proposal.md` also needs its `Epic: KEY-123` line under the title; `/factory:feature` says how to get the key.
 
 If the feature has `problems`, show them first and fix them with the user before running the stage.
 

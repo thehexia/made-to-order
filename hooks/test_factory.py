@@ -133,6 +133,16 @@ class Factory(unittest.TestCase):
         self.assertEqual([(f["feature"], f["worktree"]) for f in self.features()], [("x", TREE)])
         self.assertEqual([(f["feature"], f["worktree"]) for f in self.features(TREE)], [("x", "")])
 
+    def test_a_new_worktree_shows_before_its_change_exists(self):
+        self.write(f"{TREE}/openspec/config.yaml", "schema: spec-driven\n")
+        self.tool("git", "#!/bin/sh\necho other\n")
+        self.assertEqual(self.features(), [])
+        self.tool("git", "#!/bin/sh\necho spec/x\n")
+        self.assertEqual([(f["feature"], f["stage"], f["written"]) for f in self.features()], [("x", "propose", [])])
+        self.write(f"{TREE}/openspec/changes/x/proposal.md", "# X\n")
+        (found,) = self.features()
+        self.assertEqual((found["stage"], found["written"], found["problems"]), ("propose", ["proposal"], []))
+
     def test_archive_waits_for_every_task_and_a_card_branch(self):
         self.write(f"{TREE}/.factory.json", '{"jiraProject": "FT"}')
         done = TASKS.replace("[ ]", "[x]")
