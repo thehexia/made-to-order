@@ -119,8 +119,8 @@ def expected_gh(args):
 
 
 def expected_script(args):
-    """This plugin's own read-only helper, and no other script."""
-    return (len(args) == 3 and args[0] == "-I" and args[2] in ("stage", "lint")
+    """This plugin's own helper, and no other script."""
+    return (len(args) == 3 and args[0] == "-I" and args[2] in ("stage", "lint", "approve", "complete")
             and pathlib.Path(args[1]).is_absolute()
             and pathlib.Path(args[1]).resolve() == pathlib.Path(__file__).resolve().with_name("factory.py"))
 

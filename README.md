@@ -32,6 +32,16 @@ that are missing, unknown or circular (finished phases need no `Depends:`). It r
 Each card records what it depends on under its phase in `tasks.md`, as `Depends: KEY-123` or `Depends: none`.
 Test it with `python3 hooks/test_factory.py`.
 
+## Spec status
+
+Spec Kit writes `**Status**: Draft` and never changes it. The factory does, without asking:
+
+- **Approved** once clarify is accepted (`factory.py approve`).
+- **Complete** in the pull request of the last card (`factory.py complete`), so it reaches the default branch
+  when that PR merges. If an earlier card's PR is still open then, the spec can read Complete before it merges.
+
+Features whose cards were all built before this keep their old status.
+
 ## Status pane
 
 In terminals and apps that support mods, a pane shows the current feature, its Epic, every stage with where the feature stands, and each

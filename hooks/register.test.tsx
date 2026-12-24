@@ -7,6 +7,7 @@ const STAGE = JSON.stringify({
       worktree: '',
       epic: 'NZRO-1',
       stage: 'build',
+      status: 'Approved',
       cards: [{ key: 'NZRO-2', phase: 'Phase 1: Setup', depends: null, done: 1, total: 2 }],
       problems: ['specs/001-login/tasks.md: NZRO-2 has no `Depends:` line'],
     },

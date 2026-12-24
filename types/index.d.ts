@@ -4,6 +4,7 @@ export type Feature = {
   worktree: string
   epic: string
   stage: string
+  status: string
   cards: Card[]
   problems: string[]
 }

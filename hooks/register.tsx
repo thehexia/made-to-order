@@ -5,7 +5,7 @@ import type { Hook, Register } from 'claude-code'
 import type { Feature, Status } from '../types'
 
 const PANE = 'factory'
-const status = atom({ plugin: 'factory', key: 'status' } as const, null, { shape: 'status-3' })
+const status = atom({ plugin: 'factory', key: 'status' } as const, null, { shape: 'status-4' })
 
 type Dollar = Parameters<Hook<'session.start'>>[0]
 
@@ -105,7 +105,7 @@ export const register: Register = on => {
         {now.features.map(f => (
           <Box flexDirection="column">
             <Text bold>{f.feature}</Text>
-            <Text dimColor>{f.epic || 'no Epic'}</Text>
+            <Text dimColor>{f.epic || 'no Epic'} · {f.status || 'no status'}</Text>
             <Box flexDirection="column">
               {timeline(f).map(step => (
                 <Text bold={step.isCurrent} dimColor={!step.isCurrent}>

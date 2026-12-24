@@ -36,6 +36,11 @@ Run this alone and read the JSON. Do not work the stage out from the files yours
 | cards | `factory:cards` | the card list |
 | build | do not run it | tell them to run `/factory:build` |
 
+Once in the feature's worktree, run this alone. It marks a clarified spec Approved, and otherwise does nothing.
+Never ask about it. If it changes `spec.md`, commit that file without asking, then run `stage` again.
+
+    python3 -I "${CLAUDE_PLUGIN_ROOT}/hooks/factory.py" approve
+
 If the feature has `problems`, show them first and fix them with the user before running the stage.
 
 ## Every stage
@@ -47,6 +52,7 @@ If the stage is `build`, run `factory:sync` first so merged cards are marked don
 3. Summarize the result, including open questions and assumptions, and say what to check.
 4. Ask whether to accept, revise or pause. Revise means rerun or edit this stage.
 5. Only on accept, for clarify and analyze, add the stage to the feature's `factory.json`.
+   After recording clarify, run `factory.py approve` as above, so `spec.md` is committed with this stage.
    If analyze findings changed the spec, plan or tasks, leave analyze unrecorded so it runs again.
 6. On accept, commit without asking: stage only the files this stage created or changed (including
    `.factory.json`, `.specify/` and `factory.json` when new), with a message such as

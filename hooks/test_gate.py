@@ -53,7 +53,7 @@ class Gate(unittest.TestCase):
         script = pathlib.Path(GATE).with_name("factory.py")
         with tempfile.TemporaryDirectory() as repo:
             pathlib.Path(repo, ".factory.json").write_text("{}")
-            for verb in ("stage", "lint"):
+            for verb in ("stage", "lint", "approve", "complete"):
                 self.assertEqual(self.decide(f'python3 -I "{script}" {verb}', repo), "allow")
             for command in (f'python3 "{script}" stage', f'python3 -I "{script}" other',
                             "python3 -I hooks/factory.py stage", f'python3 -I "{script}" lint x'):

@@ -1,15 +1,20 @@
-"""The factory's deterministic parts, shared by the skills and the status pane. Reads files, writes nothing.
+"""The factory's deterministic parts, shared by the skills and the status pane.
+Only `approve` and `complete` write, and only the Status line of spec.md.
 
     factory.py stage   every feature, where it stands, and its cards, as JSON
-    factory.py lint    what is wrong with each feature's files; exit status 1 if anything
+    factory.py lint      what is wrong with each feature's files; exit status 1 if anything
+    factory.py approve   Draft -> Approved, once clarify is behind the current feature
+    factory.py complete  -> Complete, on the branch of the last card to get a pull request
 """
 import json
 import pathlib
 import re
+import subprocess
 import sys
 
 KEY = r"[A-Z][A-Z0-9]*-\d+"
 TASK = re.compile(r"^\s*- \[([ xX])\]\s*(T\d+)?", re.M)
+STATUS = re.compile(r"^(\*\*Status\*\*:[ \t]*)([^\r\n]*)", re.M)
 
 
 def read(path):
@@ -73,6 +78,11 @@ def stage(folder, found):
     return "build" if with_tasks and all(p["key"] for p in with_tasks) else "cards"
 
 
+def status_of(spec):
+    found = STATUS.search(spec)
+    return found[2].strip() if found else ""
+
+
 def cycle(graph):
     """One dependency loop as a list of keys, or None."""
     clear = set()
@@ -99,6 +109,9 @@ def lint(spec, found, at, project):
         yield "spec.md", "no `Epic: KEY-123` line"
     if at != "clarify" and "[NEEDS CLARIFICATION" in spec:
         yield "spec.md", "unresolved [NEEDS CLARIFICATION] marker"
+    finished = bool(found) and all(p["done"] == p["total"] for p in found)
+    if at != "clarify" and status_of(spec) == "Draft" and not finished:
+        yield "spec.md", "still Draft after clarify (run `factory.py approve`)"
 
     seen = set()
     for phase in found:
@@ -141,14 +154,71 @@ def feature(base, root, project):
         "worktree": "" if root == base else root.relative_to(base).as_posix(),
         "epic": epic[1] if epic else "",
         "stage": at,
+        "status": status_of(spec),
         "cards": [{k: p[k] for k in ("key", "phase", "depends", "done", "total")} for p in found if p["key"]],
         "problems": [f"{where}/{name}: {text}" for name, text in lint(spec, found, at, project)],
     }
 
 
+def factory_root(cwd):
+    return next((d for d in (cwd, *cwd.parents) if (d / ".factory.json").is_file()), None)
+
+
+def output(root, *argv):
+    """A command's stdout, or None if it could not be run or failed."""
+    try:
+        ran = subprocess.run(argv, cwd=root, text=True, capture_output=True, timeout=60)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    return ran.stdout if ran.returncode == 0 else None
+
+
+def not_last_card(root, keys):
+    """Why this branch is not the last card to get a pull request, or None if it is."""
+    branch = (output(root, "git", "branch", "--show-current") or "").strip()
+    mine = [k for k in keys if branch.startswith(f"{k}-")]
+    if not mine:
+        return "not on a card branch"
+    listed = output(root, "gh", "pr", "list", "--state", "all", "--limit", "100", "--json", "headRefName,state")
+    if listed is None:
+        return "could not list pull requests"
+    heads = [p["headRefName"] for p in json.loads(listed) if p["state"] in ("OPEN", "MERGED")]
+    waiting = [k for k in keys if k not in mine and not any(h.startswith(f"{k}-") for h in heads)]
+    return f"cards without a pull request: {', '.join(waiting)}" if waiting else None
+
+
+def set_status(root, command):
+    """Moves the current feature's spec on. Doing nothing is normal, so it says why and succeeds."""
+    folder = feature_dir(root)
+    path = folder / "spec.md" if folder else None
+    try:
+        spec = path.read_bytes().decode("utf-8") if path else None
+    except (OSError, UnicodeDecodeError):
+        spec = None
+    if spec is None or not STATUS.search(spec):
+        print("No spec with a `**Status**:` line here. Nothing changed.")
+        return
+    now = status_of(spec)
+    found = list(phases(read(folder / "tasks.md") or ""))
+    new, why = "Approved", None
+    if command == "approve":
+        if now != "Draft":
+            why = f"status is {now}"
+        elif stage(folder, found) == "clarify":
+            why = "clarify is not done"
+    else:
+        new = "Complete"
+        why = "status is Complete" if now == new else not_last_card(root, [p["key"] for p in found if p["key"]])
+    if why:
+        print(f"Status left as {now}: {why}.")
+        return
+    path.write_bytes(STATUS.sub(lambda m: m[1] + new, spec, count=1).encode("utf-8"))
+    print(f"{path}: {now} -> {new}")
+
+
 def features(cwd):
     """From the main checkout the features live in worktrees; inside one, there are none below it."""
-    base = next((d for d in (cwd, *cwd.parents) if (d / ".factory.json").is_file()), None)
+    base = factory_root(cwd)
     if base is None:
         return None
     project = load_json(base / ".factory.json").get("jiraProject")
@@ -157,13 +227,21 @@ def features(cwd):
 
 
 def main(argv):
-    if argv not in (["stage"], ["lint"]):
-        print("usage: factory.py stage|lint", file=sys.stderr)
+    if len(argv) != 1 or argv[0] not in ("stage", "lint", "approve", "complete"):
+        print("usage: factory.py stage|lint|approve|complete", file=sys.stderr)
         return 2
-    found = features(pathlib.Path.cwd().resolve())
+    cwd = pathlib.Path.cwd().resolve()
+    found = features(cwd)
     if found is None:
         print("No .factory.json here. Run /factory:setup.", file=sys.stderr)
         return 2
+    if argv[0] in ("approve", "complete"):
+        root = factory_root(cwd)
+        if any((root / ".claude" / "worktrees").glob("*/")):
+            print("Run this inside the feature's worktree.", file=sys.stderr)
+            return 2
+        set_status(root, argv[0])
+        return 0
     if argv == ["stage"]:
         print(json.dumps({"features": found}, indent=2))
         return 0

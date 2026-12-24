@@ -1,4 +1,5 @@
 import json
+import os
 import pathlib
 import subprocess
 import sys
@@ -91,6 +92,34 @@ class Factory(unittest.TestCase):
                 lint = self.run_script("lint")
                 self.assertEqual(lint.returncode, 1)
                 self.assertIn(want, lint.stdout)
+
+    def status(self):
+        return (self.repo / "specs/001-x/spec.md").read_text().split("**Status**: ")[1].strip()
+
+    def test_approve_once_clarify_is_behind(self):
+        draft = "Epic: FT-1\n**Status**: Draft\n"
+        self.spec(spec=draft, done=(), plan=False, tasks="")
+        self.run_script("approve")
+        self.assertEqual(self.status(), "Draft")
+        self.spec(spec=draft)
+        self.assertIn("still Draft", self.run_script("lint").stdout)
+        self.run_script("approve")
+        self.assertEqual(self.status(), "Approved")
+
+    def test_complete_only_on_the_last_card(self):
+        fake = self.repo / "bin"
+        self.write("bin/git", "#!/bin/sh\necho FT-3-two\n")
+        self.write("bin/gh", '#!/bin/sh\ncat "$(dirname "$0")/prs"\n')
+        for name in ("git", "gh"):
+            (fake / name).chmod(0o755)
+        self.spec(spec="Epic: FT-1\n**Status**: Approved\n")
+        env = {**os.environ, "PATH": f"{fake}{os.pathsep}{os.environ['PATH']}"}
+        for prs, want in (([], "Approved"), ([{"headRefName": "FT-2-one", "state": "CLOSED"}], "Approved"),
+                          ([{"headRefName": "FT-2-one", "state": "OPEN"}], "Complete")):
+            self.write("bin/prs", json.dumps(prs))
+            subprocess.run([sys.executable, "-I", SCRIPT, "complete"], cwd=self.repo, env=env, check=True,
+                           capture_output=True)
+            self.assertEqual(self.status(), want)
 
     def test_finished_cards_need_no_depends_line(self):
         self.spec(tasks=TASKS.replace("Depends: FT-2\n", "").replace("[ ] T003", "[X] T003"))
