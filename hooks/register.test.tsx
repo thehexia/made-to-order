@@ -31,12 +31,18 @@ const PANE = {
 
 // The world beneath the pane: what factory.py and gh answer, and the commands that were run.
 function world(on: On, features: object[]) {
-  const it = { features, pr: '[]', ran: [] as string[], clock: mock.clock(on) }
+  const it = { features, pr: '[]', ran: [] as string[], state: 'idle' as 'busy' | 'idle', clock: mock.clock(on) }
   on('command.register', () => ({ value: { command: 'factory-status' } }))
   on('ui.open', () => ({ value: { isPlaced: true } }))
   on('ui.panes', () => ({ value: [{ id: 'factory', title: 'Factory', isShown: true, isFocused: false, isPlaced: true }] }))
   on('session.start', (_, e) => ({ cwd: e.cwd }))
-  on('turn.start', (_, e) => ({ turnId: e.turnId }))
+  on('session.info', () => ({ value: { state: { status: it.state } } }) as never)
+  on('session.state', (_, e) => ({ status: e.status }))
+  on('turn.start', (_, e) => {
+    it.state = 'busy'
+
+    return { turnId: e.turnId }
+  })
   on('turn.complete', () => ({ text: '' }))
   on('process.run', (_, e) => ({
     value: {
@@ -54,6 +60,12 @@ function world(on: On, features: object[]) {
   })
 
   return it
+}
+
+// The session says so itself, after the turn's end and once no agent is left running.
+async function idle($: Parameters<Parameters<typeof test>[1]>[0], it: { state: string }) {
+  it.state = 'idle'
+  await $.session.state({ status: 'idle' })
 }
 
 const START = { cwd: '/', surface: 'terminal', isInteractive: true } as const
@@ -99,6 +111,8 @@ test('starting a feature grays the button until its proposal is written, and the
   await it.clock.advance(3000)
   expect(await newFeature()).toBeUndefined()
   await $.turn.complete({ text: '', turnId: 't1', reason: 'answer', durationMs: 1 } as never)
+  expect(await newFeature()).toBeUndefined()
+  await idle($, it)
   expect(await newFeature()).toBeDefined()
   expect(await ui.find({ type: 'Button', key: 'calc:factory:next' })).toBeDefined()
 })
@@ -112,6 +126,7 @@ test('a typed /factory:feature is noticed, and interrupting or dropping it gives
   await $.turn.start({ text: '', turnId: 't1' })
   expect(await ui.find({ type: 'Text', text: /Starting a new feature/ })).toBeDefined()
   await $.turn.complete({ text: '', turnId: 't1', reason: 'aborted', durationMs: 1 } as never)
+  await idle($, it)
   expect(await ui.find({ type: 'Button', key: 'feature' })).toBeDefined()
 
   await $.command.run({ command: 'factory:feature', args: 'a calculator' } as never)
@@ -121,4 +136,38 @@ test('a typed /factory:feature is noticed, and interrupting or dropping it gives
   it.features = [feature('login')]
   await it.clock.advance(3000)
   expect(await ui.find({ type: 'Button', key: 'feature' })).toBeDefined()
+})
+
+test('the build buttons stay gray while a reviewer or the checks run after the turn has ended', async ($, on) => {
+  const it = world(on, [feature('login')])
+  on('classic.Stop', () => ({}))
+  await $.session.start(START)
+  const ui = await $.ui.mount(PANE)
+  const build = () => ui.find({ type: 'Button', key: 'login:factory:build' })
+  const end = { text: '', turnId: 't1', reason: 'answer', durationMs: 1 } as never
+  expect(await build()).toBeDefined()
+
+  await $.turn.start({ text: '', turnId: 't1' })
+  await $.turn.complete(end) // the reviewer is still at work
+  expect(await build()).toBeUndefined()
+  await it.clock.advance(3000)
+  expect(await build()).toBeUndefined()
+  await $.session.start(START) // the plugin reloads
+  expect(await build()).toBeUndefined()
+
+  await idle($, it)
+  expect(await build()).toBeDefined()
+
+  const stop = (command: string) =>
+    $.classic.Stop({ background_tasks: [{ id: 'b1', type: 'shell', status: 'running', description: '', command }] } as never)
+  await $.turn.start({ text: '', turnId: 't2' })
+  await stop('python3 -I "/p/hooks/factory.py" verify')
+  await $.turn.complete(end)
+  await idle($, it)
+  expect(await build()).toBeUndefined()
+  await $.turn.start({ text: '', turnId: 't3' })
+  await stop('npm run dev')
+  await $.turn.complete(end)
+  await idle($, it)
+  expect(await build()).toBeDefined()
 })

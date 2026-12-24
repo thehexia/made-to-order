@@ -12,7 +12,8 @@ export type Feature = {
 }
 export type Status = { features: Feature[] }
 export type Activity = {
-  isBusy: boolean // a turn is running
+  isBusy: boolean // a turn or a background agent is running, or Claude waits on an answer
+  isChecking: boolean // the turn ended with `factory.py verify` still running in the background
   isQueued: boolean // a button was pressed and its turn has not started yet
   startedAmong: string[] | null // the features there were when a new one was started, until its proposal is written
 }

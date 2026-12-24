@@ -6,8 +6,8 @@ import type { Activity, Feature, Status } from '../types'
 
 const PANE = 'factory'
 const status = atom({ plugin: 'factory', key: 'status' } as const, null, { shape: 'status-6' })
-const IDLE: Activity = { isBusy: false, isQueued: false, startedAmong: null }
-const activity = atom({ plugin: 'factory', key: 'activity' } as const, IDLE, { shape: 'activity-1' })
+const IDLE: Activity = { isBusy: false, isChecking: false, isQueued: false, startedAmong: null }
+const activity = atom({ plugin: 'factory', key: 'activity' } as const, IDLE, { shape: 'activity-2' })
 
 const TICK_MS = 3000
 const PULL_REQUEST_TICKS = 20 // GitHub is asked once a minute, and whenever a turn ends
@@ -118,6 +118,14 @@ async function refresh($: Dollar, askGitHub = true) {
   return next
 }
 
+// A turn ends while its reviewer still works in the background, so the end of a turn is not the end of a build.
+// The session's own state covers both. Undefined where it is not known.
+async function isSessionBusy($: Dollar): Promise<boolean | undefined> {
+  const state = await $.session.info().then(i => i.state, () => undefined)
+
+  return state && state.status !== 'idle'
+}
+
 // Remembers which features there were, so the one being started can be told apart.
 async function noteStart($: Dollar) {
   const now = await refresh($)
@@ -135,6 +143,10 @@ function track($: Dollar) {
     if (isLooking) return
     isLooking = true
     try {
+      const isBusy = await isSessionBusy($)
+      if (isBusy !== undefined && isBusy !== (await read($, activity)).isBusy) {
+        await update($, activity, a => ({ ...a, isBusy }))
+      }
       const panes = await $.ui.panes()
       if (panes.some(p => p.id === PANE)) await refresh($, ++ticks % PULL_REQUEST_TICKS === 0)
     } catch {
@@ -148,7 +160,9 @@ function track($: Dollar) {
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     await $.command.register({ name: 'factory-status', description: 'Show the factory status pane' })
-    await update($, activity, () => IDLE)
+    // Also runs when the plugin reloads, which can be in the middle of a build.
+    const isBusy = (await isSessionBusy($)) ?? false
+    await update($, activity, () => ({ ...IDLE, isBusy }))
     if (await refresh($)) {
       void $.ui.open({ id: PANE, title: 'Factory' })
       track($)
@@ -158,14 +172,29 @@ export const register: Register = on => {
   })
 
   on('turn.start', async ($, e, next) => {
-    if (e.agentId === undefined) await update($, activity, a => ({ ...a, isBusy: true, isQueued: false }))
+    if (e.agentId === undefined) await update($, activity, a => ({ ...a, isBusy: true, isChecking: false, isQueued: false }))
+
+    return next(e)
+  })
+
+  on('session.state', async ($, e, next) => {
+    await update($, activity, a => ({ ...a, isBusy: e.status !== 'idle' }))
+
+    return next(e)
+  })
+
+  // The session's state leaves out background commands. Only the checks count: a dev server may run for good.
+  on('classic.Stop', async ($, e, next) => {
+    const isChecking = (e.background_tasks ?? []).some(t => /factory\.py\W+verify\b/.test(t.command ?? ''))
+    await update($, activity, a => ({ ...a, isChecking }))
 
     return next(e)
   })
 
   on('turn.complete', async ($, e, next) => {
     if (e.agentId !== undefined) return next(e)
-    await update($, activity, a => ({ ...a, isBusy: false, isQueued: false }))
+    const isBusy = (await isSessionBusy($)) ?? false
+    await update($, activity, a => ({ ...a, isBusy, isQueued: false }))
     const now = await refresh($)
     // Interrupted before it had a worktree: nothing was started after all.
     if (e.reason === 'aborted') {
@@ -186,7 +215,7 @@ export const register: Register = on => {
 
   on('command.run', { command: 'factory-status' }, async $ => {
     if (!(await refresh($))) return { text: 'No .factory.json here. Run /factory:setup.' }
-    await update($, activity, a => ({ ...a, startedAmong: null }))
+    await update($, activity, a => ({ ...a, isChecking: false, startedAmong: null }))
     await $.ui.open({ id: PANE, title: 'Factory' })
     track($)
 
@@ -197,8 +226,8 @@ export const register: Register = on => {
     const { Box, Text, Button } = $.ui.resolve(e)
     const now = await read($, status)
     if (!now) return <Text dimColor>No factory in this directory.</Text>
-    const { isBusy, isQueued, startedAmong } = await read($, activity)
-    const isWaiting = isBusy || isQueued
+    const { isBusy, isChecking, isQueued, startedAmong } = await read($, activity)
+    const isWaiting = isBusy || isChecking || isQueued
     const isUnseen = startedAmong !== null && now.features.every(f => startedAmong.includes(f.feature))
     // Buttons have no disabled state, so one that cannot be used is drawn as gray text that takes no press.
     const button = (key: string, label: string, command: string, isOff: boolean) =>
