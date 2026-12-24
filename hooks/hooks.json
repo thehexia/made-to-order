@@ -5,7 +5,7 @@
   "hooks": {
     "PreToolUse": [
       {
-        "matcher": "Bash|mcp__.*Atlassian.*__(createJiraIssue|executeWrite|executeDestructive)",
+        "matcher": "Bash|mcp__.*[Aa]tlassian.*__(transitionJiraIssue|createJiraIssue|executeWrite|executeDestructive)",
         "hooks": [
           {
             "type": "command",

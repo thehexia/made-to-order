@@ -52,6 +52,8 @@ the stage is **start**. Otherwise take the first that applies:
 
 ## Every stage
 
+If the stage is `build`, run `factory:sync` first so merged cards are marked done.
+
 1. Before running, say in two lines which stage this is and what it produces.
 2. Run it with the Skill tool.
 3. Summarize the result, including open questions and assumptions, and say what to check.

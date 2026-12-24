@@ -49,6 +49,21 @@ class Gate(unittest.TestCase):
                         self.assertEqual(self.decide(command, repo), want)
             self.assertEqual(self.decide("git push origin main", repo, {"FACTORY_UNATTENDED": "1"}), "deny")
 
+    def test_card_moves(self):
+        def move(repo, **tool_input):
+            event = {"tool_name": "mcp__claude_ai_Atlassian__transitionJiraIssue", "cwd": repo, "tool_input": tool_input}
+            out = subprocess.run([sys.executable, "-I", GATE], input=json.dumps(event), text=True,
+                                 capture_output=True, check=True).stdout
+            return json.loads(out)["hookSpecificOutput"]["permissionDecision"] if out else None
+
+        with tempfile.TemporaryDirectory() as repo:
+            pathlib.Path(repo, ".factory.json").write_text('{"jiraProject": "NZRO"}')
+            ok = {"cloudId": "c", "issueIdOrKey": "NZRO-2", "targetStatus": {"name": "QA"}}
+            self.assertEqual(move(repo, **ok), "allow")
+            self.assertIsNone(move(repo, **{**ok, "issueIdOrKey": "YUGI1-2"}))
+            self.assertIsNone(move(repo, **{**ok, "targetStatus": {"name": "Cancelled"}}))
+            self.assertIsNone(move(repo, **ok, fields=[{"name": "x", "value": 1}]))
+
     def test_silent_outside_a_factory_repo(self):
         with tempfile.TemporaryDirectory() as other:
             self.assertIsNone(self.decide("git push -u origin NZRO-2-x", other))

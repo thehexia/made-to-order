@@ -43,6 +43,12 @@ It reads command text, and allowed commits still run the repository's git hooks,
 against mistakes, not a security boundary. Protect your default branch on GitHub.
 Test it with `python3 hooks/test_gate.py`.
 
+## Cards on the board
+
+`build` moves a card to In Progress when it starts and to QA when its PR opens. `/factory:sync` moves merged
+cards to Done, and `build` runs it first. For other column names, set them in `.factory.json`:
+`"statuses": { "started": "...", "review": "...", "done": "..." }`. These status moves run without asking.
+
 ## Unattended runs
 
 Create the cards interactively first. Then, for one card per run:
@@ -52,5 +58,5 @@ Create the cards interactively first. Then, for one card per run:
       --allowedTools "Bash(git:*)" "Bash(gh pr create:*)"
 
 With `FACTORY_UNATTENDED=1`, pushes and PRs outside the expected forms are blocked outright.
-Merging and Atlassian writes stay blocked. Add `--allowedTools`
+Merging and other Atlassian writes stay blocked; card status moves are allowed. Add `--allowedTools`
 entries for your test commands.

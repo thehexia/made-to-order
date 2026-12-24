@@ -126,12 +126,32 @@ def expected(argv):
     return argv[0] == "gh" and expected_gh(argv[1:])
 
 
+def card_move(config, tool_input):
+    """A bare status change, on an issue of this repo's project, to one of the factory's statuses."""
+    try:
+        settings = json.loads(config.read_text())
+        project = settings["jiraProject"]
+        statuses = {"started": "In Progress", "review": "QA", "done": "Done", **settings.get("statuses", {})}
+        return (bool(project)
+                and set(tool_input) <= {"cloudId", "issueIdOrKey", "targetStatus"}
+                and re.fullmatch(re.escape(project) + r"-\d+", tool_input["issueIdOrKey"]) is not None
+                and set(tool_input["targetStatus"]) == {"name"}
+                and tool_input["targetStatus"]["name"] in statuses.values())
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return False
+
+
 def main():
     event = json.load(sys.stdin)
     cwd = pathlib.Path(event.get("cwd") or ".").resolve()
-    if not any((d / ".factory.json").is_file() for d in (cwd, *cwd.parents)):
+    config = next((d / ".factory.json" for d in (cwd, *cwd.parents) if (d / ".factory.json").is_file()), None)
+    if config is None:
         return None
 
+    if event.get("tool_name", "").endswith("__transitionJiraIssue"):
+        if card_move(config, event.get("tool_input", {})):
+            return "allow", "Factory gate: moving a factory card."
+        return None
     if event.get("tool_name") != "Bash":
         return "ask", "Factory gate: this writes to Atlassian."
 
