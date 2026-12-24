@@ -2,10 +2,10 @@
 import { atom, read, update } from 'claude-code'
 import type { Hook, Register } from 'claude-code'
 
-import type { Activity, Feature, Status } from '../types'
+import type { Activity, Card, Feature, Status } from '../types'
 
 const PANE = 'factory'
-const status = atom({ plugin: 'factory', key: 'status' } as const, null, { shape: 'status-6' })
+const status = atom({ plugin: 'factory', key: 'status' } as const, null, { shape: 'status-7' })
 const IDLE: Activity = { isBusy: false, isChecking: false, isQueued: false, startedAmong: null }
 const activity = atom({ plugin: 'factory', key: 'activity' } as const, IDLE, { shape: 'activity-2' })
 
@@ -14,7 +14,7 @@ const PULL_REQUEST_TICKS = 20 // GitHub is asked once a minute, and whenever a t
 
 type Dollar = Parameters<Hook<'session.start'>>[0]
 
-type PullRequest = { headRefName: string; state: string }
+type PullRequest = { headRefName: string; state: string; url: string }
 
 // Kept by the module: a reload only costs one more look.
 let pullRequests: PullRequest[] | null | undefined
@@ -35,9 +35,9 @@ async function load($: Dollar, askGitHub: boolean): Promise<Status | null | unde
   const cards = features.flatMap(f => f.cards)
   if (cards.length && (askGitHub || pullRequests === undefined)) pullRequests = await listPullRequests($)
   for (const card of cards) {
-    card.pr = pullRequests
-      ? (pullRequests.find(p => p.headRefName.startsWith(`${card.key}-`))?.state.toLowerCase() ?? 'no PR')
-      : 'PR unknown'
+    const pr = pullRequests?.find(p => p.headRefName.startsWith(`${card.key}-`))
+    card.pr = pr?.state.toLowerCase() ?? (pullRequests ? 'no PR' : 'PR unknown')
+    card.url = pr?.url ?? ''
   }
 
   return { features }
@@ -45,7 +45,7 @@ async function load($: Dollar, askGitHub: boolean): Promise<Status | null | unde
 
 async function listPullRequests($: Dollar): Promise<PullRequest[] | null> {
   return $.process
-    .run(['gh', 'pr', 'list', '--state', 'all', '--limit', '100', '--json', 'headRefName,state'])
+    .run(['gh', 'pr', 'list', '--state', 'all', '--limit', '100', '--json', 'headRefName,state,url'])
     .then(
       r => (r.exitCode === 0 ? (JSON.parse(r.stdout) as PullRequest[]) : null),
       () => null,
@@ -53,26 +53,39 @@ async function listPullRequests($: Dollar): Promise<PullRequest[] | null> {
 }
 
 const STEPS = ['propose', 'cards', 'build', 'archive']
+const FILES = ['proposal', 'specs', 'design', 'tasks']
 
-// Every step with its mark: done, current, or still to come. Once every card is merged, only the archive is left.
-function timeline(f: Feature): { name: string; mark: string; isCurrent: boolean }[] {
-  const merged = f.cards.filter(c => c.pr === 'merged').length
-  const isFinished = f.cards.length > 0 && merged === f.cards.length
-  const at = !isFinished ? STEPS.indexOf(f.stage) : f.archived ? STEPS.length : STEPS.indexOf('archive')
+const title = (word: string) => word.charAt(0).toUpperCase() + word.slice(1)
 
-  return STEPS.map((step, i) => ({
-    name:
-      step === 'build' && f.cards.length ? `build (${merged}/${f.cards.length} merged)`
-      : step === 'propose' && i === at && f.written.length ? `propose (written: ${f.written.join(', ')})`
-      : step,
-    mark: i < at ? '✓' : i === at ? '▶' : '○',
-    isCurrent: i === at,
-  }))
+// How many steps are behind the feature. Once every card is merged, only the archive is left.
+function stepsDone(f: Feature): number {
+  if (!f.cards.length || f.cards.some(c => c.pr !== 'merged')) return STEPS.indexOf(f.stage)
+
+  return f.archived ? STEPS.length : STEPS.indexOf('archive')
+}
+
+type Look = { mark: string; text: string; color: string | undefined }
+
+const PR_LOOKS: Record<string, Look> = {
+  merged: { mark: '✓', text: 'merged', color: 'success' },
+  open: { mark: '●', text: 'in review', color: 'suggestion' },
+  closed: { mark: '✗', text: 'PR closed', color: 'error' },
+  'PR unknown': { mark: '○', text: 'PR unknown', color: undefined },
+}
+
+// What a card's row says. Without a color it is drawn dim: nothing is happening there.
+function look(card: Card, f: Feature): Look {
+  const known = PR_LOOKS[card.pr]
+  if (known) return known
+  if (f.branch.startsWith(`${card.key}-`)) return { mark: '▶', text: 'in progress', color: 'claude' }
+  const first = card.depends?.find(key => f.cards.some(c => c.key === key && c.pr === 'no PR'))
+
+  return { mark: '○', text: first ? `after ${first}` : 'to do', color: undefined }
 }
 
 // The factory command that moves a feature on from its stage.
 function actions(f: Feature): { command: string; label: string }[] {
-  if (f.stage !== 'build') return [{ command: 'factory:next', label: `Next: ${f.stage}` }]
+  if (f.stage !== 'build') return [{ command: 'factory:next', label: f.stage === 'cards' ? 'Create cards' : 'Continue proposal' }]
   const unbuilt = f.cards.filter(c => c.pr === 'no PR').length
   if (!unbuilt) return [{ command: 'factory:sync', label: 'Sync board' }]
 
@@ -223,47 +236,176 @@ export const register: Register = on => {
   })
 
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
-    const { Box, Text, Button } = $.ui.resolve(e)
+    const { Box, Text, Button, Link, Progress } = $.ui.resolve(e)
     const now = await read($, status)
     if (!now) return <Text dimColor>No factory in this directory.</Text>
     const { isBusy, isChecking, isQueued, startedAmong } = await read($, activity)
     const isWaiting = isBusy || isChecking || isQueued
     const isUnseen = startedAmong !== null && now.features.every(f => startedAmong.includes(f.feature))
-    // Buttons have no disabled state, so one that cannot be used is drawn as gray text that takes no press.
-    const button = (key: string, label: string, command: string, isOff: boolean) =>
-      isOff ? <Text dimColor>[ {label} ]</Text> : <Button key={key} label={label} onPress={() => run($, command)} />
+    const isNarrow = e.props.bodyColumns < 48
 
-    return (
-      <Box flexDirection="column" gap={1}>
-        {now.features.map(f => (
-          <Box flexDirection="column">
-            <Text bold>{f.feature}</Text>
-            <Text dimColor>{f.epic || 'no Epic'}</Text>
-            <Box flexDirection="column">
-              {timeline(f).map(step => (
-                <Text bold={step.isCurrent} dimColor={!step.isCurrent}>
-                  {step.mark} {step.name}
-                </Text>
-              ))}
+    // A minimized pane: what reads at a glance, and nothing to press.
+    if (e.props.placement === 'widget') {
+      return (
+        <Box flexDirection="column">
+          {now.features.map(f => (
+            <Box gap={1} justifyContent="space-between">
+              <Text bold wrap="truncate-end">{f.feature}</Text>
+              <Text dimColor>{title(STEPS[stepsDone(f)] ?? 'complete')}</Text>
             </Box>
-            {f.cards.map(card => (
-              <Text dimColor={card.pr === 'merged'}>
-                {card.pr === 'no PR' && f.branch.startsWith(`${card.key}-`) ? '▶ ' : ''}
-                {card.key} {card.done}/{card.total} {card.pr} · {card.group}
-              </Text>
-            ))}
-            {f.problems.map(problem => (
-              <Text color="warning">! {problem}</Text>
-            ))}
-            <Box gap={2}>
-              {actions(f).map(a => button(`${f.feature}:${a.command}`, a.label, a.command, isWaiting))}
+          ))}
+          <Text color={isWaiting ? 'claude' : undefined} dimColor={!isWaiting}>{isWaiting ? '● Working' : '○ Ready'}</Text>
+        </Box>
+      )
+    }
+
+    // Buttons have no disabled state, so one that cannot be used is drawn as gray text that takes no press.
+    const button = (key: string, label: string, command: string, isOff: boolean, isMain: boolean) =>
+      isOff ? (
+        <Text dimColor>[ {label} ]</Text>
+      ) : (
+        <Button key={key} label={label} variant={isMain ? 'primary' : 'secondary'} onPress={() => run($, command)} />
+      )
+
+    const steps = (done: number) => (
+      <Box columnGap={isNarrow ? 1 : 2} flexWrap="wrap">
+        {STEPS.map((step, i) => (
+          <Text bold={i === done} color={i < done ? 'success' : i === done ? 'claude' : undefined} dimColor={i > done}>
+            {i < done ? '✓' : i === done ? '●' : '○'} {title(step)}
+          </Text>
+        ))}
+      </Box>
+    )
+
+    // Counts and statuses each keep a column of one width, so the rows read as a table.
+    const cardRows = (f: Feature) => {
+      const rows = f.cards.map(card => {
+        const { mark, text, color } = look(card, f)
+        const number = card.url.split('/').pop()
+
+        return { card, mark, color, text: number ? `${text} #${number}` : text, count: `${card.done}/${card.total}` }
+      })
+      const width = (texts: string[]) => Math.max(...texts.map(text => text.length))
+      const keyWidth = width(rows.map(row => row.card.key))
+      const countWidth = width(rows.map(row => row.count))
+      const textWidth = width(rows.map(row => row.text))
+
+      return rows.map(({ card, mark, color, text, count }) => {
+        const isQuiet = !color || card.pr === 'merged'
+        const label = <Text color={color} dimColor={!color}>{text}</Text>
+
+        return (
+          <Box gap={1}>
+            <Box flexShrink={0}>
+              <Text color={color} dimColor={!color}>{mark}</Text>
+            </Box>
+            <Box flexShrink={0} minWidth={keyWidth}>
+              <Text bold={!isQuiet} dimColor={isQuiet}>{card.key}</Text>
+            </Box>
+            <Box flexGrow={1} flexShrink={1} minWidth={0}>
+              <Text wrap="truncate-end" dimColor={isQuiet}>{card.group.replace(/^\d+\.\s*/, '')}</Text>
+            </Box>
+            {!isNarrow && (
+              <Box flexShrink={0} minWidth={countWidth} justifyContent="flex-end">
+                <Text dimColor tabular>{count}</Text>
+              </Box>
+            )}
+            <Box flexShrink={0} minWidth={textWidth}>
+              {/* A terminal that cannot draw links would print the whole address here. */}
+              {card.url && e.surface !== 'terminal' ? <Link href={card.url}>{label}</Link> : label}
             </Box>
           </Box>
-        ))}
-        {isUnseen && <Text>▶ Starting a new feature…</Text>}
-        <Box gap={2}>
-          {button('feature', 'New feature', 'factory:feature', isWaiting || startedAmong !== null)}
-          {isWaiting && <Text dimColor>working…</Text>}
+        )
+      })
+    }
+
+    const bar = (value: number, max: number) => {
+      if (e.surface !== 'terminal') return <Progress label="Tasks" value={value} max={max} valueText={`${value} of ${max}`} />
+      const room = Math.max(1, e.props.bodyColumns - 4) // the card's border and padding
+      const filled = max ? Math.round((value / max) * room) : 0
+
+      return (
+        <Text wrap="truncate-end">
+          <Text color="claude">{'━'.repeat(filled)}</Text>
+          <Text color="promptBorder">{'─'.repeat(room - filled)}</Text>
+        </Text>
+      )
+    }
+
+    const panel = (f: Feature) => {
+      const done = stepsDone(f)
+      const isComplete = done === STEPS.length
+      const total = f.cards.reduce((sum, c) => sum + c.total, 0)
+      const ticked = f.cards.reduce((sum, c) => sum + c.done, 0)
+      const merged = f.cards.filter(c => c.pr === 'merged').length
+
+      return (
+        <Box flexDirection="column" rowGap={1} borderStyle="round" borderColor="promptBorder" paddingX={1}>
+          <Box flexDirection="column">
+            <Box gap={2} justifyContent="space-between">
+              <Box flexShrink={1} minWidth={0}>
+                <Text bold wrap="truncate-end">{f.feature}</Text>
+              </Box>
+              <Box flexShrink={0}>
+                <Text dimColor>{f.epic || 'no Epic'}</Text>
+              </Box>
+            </Box>
+            {isComplete ? <Text color="success">✓ Complete · {merged} merged</Text> : steps(done)}
+          </Box>
+          {f.stage === 'propose' && (
+            <Box columnGap={isNarrow ? 1 : 2} flexWrap="wrap">
+              {FILES.map(file => (
+                <Text dimColor={!f.written.includes(file)}>{f.written.includes(file) ? '✓' : '·'} {file}</Text>
+              ))}
+            </Box>
+          )}
+          {!isComplete && f.cards.length > 0 && (
+            <Box flexDirection="column">
+              {bar(ticked, total)}
+              <Box gap={2} justifyContent="space-between">
+                <Text dimColor>{ticked}/{total} tasks</Text>
+                <Text dimColor>{merged}/{f.cards.length} merged</Text>
+              </Box>
+            </Box>
+          )}
+          {!isComplete && f.cards.length > 0 && <Box flexDirection="column">{cardRows(f)}</Box>}
+          {f.problems.length > 0 && (
+            <Box flexDirection="column">
+              <Text bold color="warning">Needs attention</Text>
+              {f.problems.map(problem => (
+                <Box gap={1}>
+                  <Text color="warning">!</Text>
+                  <Box flexShrink={1} minWidth={0}>
+                    <Text>{problem.replace(/^\S*openspec\/changes\/(archive\/)?[^/\s]+\//, '')}</Text>
+                  </Box>
+                </Box>
+              ))}
+            </Box>
+          )}
+          <Box columnGap={2} flexWrap="wrap">
+            {actions(f).map((a, i) =>
+              button(`${f.feature}:${a.command}`, a.label, a.command, isWaiting, i === 0 && !isComplete),
+            )}
+          </Box>
+        </Box>
+      )
+    }
+
+    return (
+      <Box flexDirection="column" rowGap={1}>
+        {now.features.map(panel)}
+        {isUnseen && <Text color="claude">● Starting a new feature…</Text>}
+        {!now.features.length && !isUnseen && (
+          <Box flexDirection="column">
+            <Text bold>No features yet</Text>
+            <Text dimColor>Describe one to get an Epic, a proposal and cards.</Text>
+          </Box>
+        )}
+        <Box gap={2} justifyContent="space-between" paddingX={1}>
+          {button('feature', 'New feature', 'factory:feature', isWaiting || startedAmong !== null, !now.features.length)}
+          <Text color={isWaiting ? 'claude' : undefined} dimColor={!isWaiting}>
+            {isChecking && !isBusy ? '● Running checks' : isWaiting ? '● Working' : '○ Ready'}
+          </Text>
         </Box>
       </Box>
     )

@@ -1,4 +1,4 @@
-export type Card = { key: string; group: string; depends: string[] | null; done: number; total: number; pr: string }
+export type Card = { key: string; group: string; depends: string[] | null; done: number; total: number; pr: string; url: string }
 export type Feature = {
   feature: string
   worktree: string

@@ -72,8 +72,8 @@ Versions before 1.0.0 used Spec Kit, and this one does not read `specs/` or `.sp
 
 ## Status pane
 
-In terminals and apps that support mods, a pane shows the current feature, its Epic, every stage with where the feature stands, and each
-card with its pull request. It looks at the repository every 3 seconds while it is open, and at GitHub once a minute and after each turn,
+In terminals and apps that support mods, a pane shows the current feature, its Epic, where it stands in the stages, how many tasks are
+ticked and cards merged, and each card with its status and pull request, or the card it waits for. A finished feature folds up. It looks at the repository every 3 seconds while it is open, and at GitHub once a minute and after each turn,
 following the session into a feature's worktree. Buttons are gray while Claude, its reviewer or the checks are working, including between turns of one build, and `New feature` stays gray
 until the feature you started has its proposal or its worktree is removed; `/factory-status` clears it too.
 `/factory-status` reopens it. From the main checkout it lists every feature worktree. Its buttons run the

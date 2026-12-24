@@ -1,5 +1,6 @@
 import type { On } from 'claude-code'
 import { expect, mock, test } from 'claude-code/testing'
+import type { TestBody } from 'claude-code/testing'
 
 const feature = (name: string, more: object = {}) => ({
   feature: name,
@@ -63,7 +64,7 @@ function world(on: On, features: object[]) {
 }
 
 // The session says so itself, after the turn's end and once no agent is left running.
-async function idle($: Parameters<Parameters<typeof test>[1]>[0], it: { state: string }) {
+async function idle($: Parameters<TestBody>[0], it: { state: string }) {
   it.state = 'idle'
   await $.session.state({ status: 'idle' })
 }
@@ -72,15 +73,18 @@ const START = { cwd: '/', surface: 'terminal', isInteractive: true } as const
 
 test('the pane shows the feature, Epic, cards and problems', async ($, on) => {
   const it = world(on, [feature('login', { problems: ['openspec/changes/login/tasks.md: NZRO-2 has no `Depends:` line'] })])
-  it.pr = '[{"headRefName":"NZRO-2-setup","state":"OPEN"}]'
+  it.pr = '[{"headRefName":"NZRO-2-setup","state":"OPEN","url":"https://github.com/o/r/pull/7"}]'
   await $.session.start(START)
   const ui = await $.ui.mount(PANE)
 
   expect(await ui.find({ type: 'Text', text: /NZRO-1/ })).toBeDefined()
-  expect(await ui.find({ type: 'Text', text: /✓ cards/ })).toBeDefined()
-  expect(await ui.find({ type: 'Text', text: /▶ build \(0\/1 merged\)/ })).toBeDefined()
-  expect(await ui.find({ type: 'Text', text: /NZRO-2 1\/2 open/ })).toBeDefined()
-  expect(await ui.find({ type: 'Text', text: /no `Depends:`/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /✓ Cards/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /● Build/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /^NZRO-2$/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /^Setup$/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /^in review #7$/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /1\/2 tasks/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /^tasks\.md: NZRO-2 has no `Depends:`/ })).toBeDefined()
 
   await ui.press({ key: 'login:factory:sync' })
   expect(it.ran).toEqual(['factory:sync'])
@@ -103,7 +107,8 @@ test('starting a feature grays the button until its proposal is written, and the
   await $.turn.start({ text: '', turnId: 't1' })
   it.features = [feature('login'), feature('calc', { stage: 'propose', written: ['proposal'], cards: [] })]
   await it.clock.advance(3000)
-  expect(await ui.find({ type: 'Text', text: /▶ propose \(written: proposal\)/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /● Propose/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /✓ proposal/ })).toBeDefined()
   expect(await ui.find({ type: 'Text', text: /Starting a new feature/ })).toBeUndefined()
   expect(await ui.find({ type: 'Button', key: 'login:factory:build' })).toBeUndefined()
 
@@ -170,4 +175,42 @@ test('the build buttons stay gray while a reviewer or the checks run after the t
   await $.turn.complete(end)
   await idle($, it)
   expect(await build()).toBeDefined()
+})
+
+test('cards say what they wait for, and a finished feature folds up', async ($, on) => {
+  const cards = [
+    { key: 'NZRO-2', group: '1. Setup', depends: [], done: 1, total: 2 },
+    { key: 'NZRO-3', group: '2. Login', depends: ['NZRO-2'], done: 0, total: 2 },
+  ]
+  const it = world(on, [feature('login', { branch: 'NZRO-2-setup', cards })])
+  await $.session.start(START)
+  const ui = await $.ui.mount(PANE)
+  expect(await ui.find({ type: 'Text', text: /^in progress$/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /^after NZRO-2$/ })).toBeDefined()
+
+  it.pr = '[{"headRefName":"NZRO-2-a","state":"MERGED","url":""},{"headRefName":"NZRO-3-b","state":"MERGED","url":""}]'
+  it.features = [feature('login', { archived: true, cards })]
+  await $.turn.complete({ text: '', turnId: 't1', reason: 'answer', durationMs: 1 } as never)
+  expect(await ui.find({ type: 'Text', text: /✓ Complete · 2 merged/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /^NZRO-3$/ })).toBeUndefined()
+  expect(await ui.find({ type: 'Button', key: 'login:factory:sync' })).toBeDefined()
+})
+
+test('it draws on every surface and seat, and with no features', async ($, on) => {
+  const it = world(on, [feature('login')])
+  await $.session.start(START)
+  for (const surface of ['desktop', 'vscode', 'mobile'] as const) {
+    const ui = await $.ui.mount({ ...PANE, surface } as never)
+    expect(await ui.find({ type: 'Text', text: /^login$/ })).toBeDefined()
+    await ui.unmount()
+  }
+  const widget = await $.ui.mount({ ...PANE, surface: 'desktop', props: { ...PANE.props, placement: 'widget' } } as never)
+  expect(await widget.find({ type: 'Text', text: /○ Ready/ })).toBeDefined()
+  expect(await widget.find({ type: 'Button' })).toBeUndefined()
+
+  it.features = []
+  await it.clock.advance(3000)
+  const ui = await $.ui.mount(PANE)
+  expect(await ui.find({ type: 'Text', text: /No features yet/ })).toBeDefined()
+  expect(await ui.find({ type: 'Button', key: 'feature' })).toBeDefined()
 })
