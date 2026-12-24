@@ -275,7 +275,11 @@ def verify(root):
     elif committed() != before:
         print("PASSED, BUT NOT RECORDED: the code changed while the checks ran. See `git status`.")
     else:
-        record.write_text(before + "\n", encoding="utf-8")
+        try:
+            record.write_text(before + "\n", encoding="utf-8")
+        except OSError as error:
+            print(f"PASSED, BUT NOT RECORDED: cannot save the record, perhaps because of a sandbox ({error}).")
+            return 0
         print("VERIFIED: all checks passed for the committed code.")
     return 0
 

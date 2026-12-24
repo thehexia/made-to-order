@@ -15,6 +15,8 @@ import shlex
 import subprocess
 import sys
 
+APPROVAL = "approve jira"  # What a Codex user replies to let issues be created.
+
 # Outside quotes only these characters pass, so nothing can chain, redirect, substitute or glob.
 PLAIN = re.compile(r"[A-Za-z0-9 ._/:@,=+\-]*")
 QUOTED = re.compile(r"'[^']*'|\"[^\"]*\"")
@@ -228,10 +230,14 @@ def card_move(config, tool_input):
         return False
 
 
+def find_config(event):
+    cwd = pathlib.Path(event.get("cwd") or ".").resolve()
+    return next((d / ".factory.json" for d in (cwd, *cwd.parents) if (d / ".factory.json").is_file()), None)
+
+
 def decide(event):
     """The verdict on one tool call: None, or allow, ask or deny with the reason."""
-    cwd = pathlib.Path(event.get("cwd") or ".").resolve()
-    config = next((d / ".factory.json" for d in (cwd, *cwd.parents) if (d / ".factory.json").is_file()), None)
+    config = find_config(event)
     if config is None:
         return None
 
@@ -264,6 +270,43 @@ def decide(event):
     return None
 
 
+def codex_turn(event):
+    """This turn of this session, or None if Codex did not say."""
+    turn = [event.get("session_id"), event.get("turn_id")]
+    return turn if all(turn) else None
+
+
+def approval_file():
+    data = os.environ.get("PLUGIN_DATA")
+    return pathlib.Path(data, "jira-approval.json") if data else None
+
+
+def note_approval(event):
+    """Codex cannot ask, so the user's own message is the approval. Only Codex calls this hook, and only with what they sent."""
+    turn, place = codex_turn(event), approval_file()
+    if event.get("prompt", "").strip().lower() != APPROVAL or not (turn and place and find_config(event)):
+        return None
+    place.parent.mkdir(parents=True, exist_ok=True)
+    place.write_text(json.dumps(turn))
+    return {"hookEventName": "UserPromptSubmit",
+            "additionalContext": "Factory gate: until this turn ends, you may create the Jira issues you just showed the user."}
+
+
+def codex_creation(event):
+    """Creating an issue in this repository's project: allowed in the turn the user approved."""
+    try:
+        project = json.loads(find_config(event).read_text())["jiraProject"]
+        if not project or event["tool_input"]["projectKey"] != project:
+            return "deny", "Factory gate: this is not the Jira project in .factory.json."
+        turn = codex_turn(event)
+        if turn and json.loads(approval_file().read_text()) == turn:
+            return "allow", "Factory gate: the user approved creating issues."
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        pass
+    return "deny", (f"Factory gate: show the user everything you will create, ask them to reply with exactly `{APPROVAL}`, "
+                    "and end your turn.")
+
+
 def answer(vendor, hook, verdict):
     """The verdict as this vendor's hook output, or None to leave the call to its normal permission rules."""
     if verdict is None:
@@ -288,6 +331,13 @@ def answer(vendor, hook, verdict):
 if __name__ == "__main__":
     event = json.load(sys.stdin)
     vendor = sys.argv[1] if len(sys.argv) > 1 else "claude"
-    output = answer(vendor, event.get("hook_event_name", "PreToolUse"), decide(event))
+    hook = event.get("hook_event_name", "PreToolUse")
+    if vendor == "codex" and hook == "UserPromptSubmit":
+        output = note_approval(event)
+    else:
+        verdict = decide(event)
+        if vendor == "codex" and verdict and event.get("tool_name", "").endswith("__createJiraIssue"):
+            verdict = codex_creation(event)
+        output = answer(vendor, hook, verdict)
     if output:
         print(json.dumps({"hookSpecificOutput": output}))

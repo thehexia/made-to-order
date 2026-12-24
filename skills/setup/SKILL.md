@@ -5,6 +5,8 @@ disable-model-invocation: true
 argument-hint: "[JIRA_PROJECT_KEY]"
 ---
 
+In Codex, read `CODEX.md` first. It is in the plugin's folder, two above this file's.
+
 ## Running git, gh and openspec
 
 Run each `git`, `gh` or `openspec` command alone: no `cd`, `-C`, `&&`, pipes or `$(...)`. The gate approves only
@@ -14,8 +16,10 @@ Set up the factory in the current repository. Requested Jira project key: $ARGUM
 
 1. Check `openspec --version`. If it is missing, ask before installing it with `npm install -g @fission-ai/openspec`.
 2. If `openspec/config.yaml` does not exist, initialize OpenSpec, for this project only. Read `openspec init --help`:
-   if it lists `--scope`, run `openspec init --tools claude --scope project`, otherwise `openspec init --tools claude`.
-   Without that flag newer versions install skills for every project on the machine. If it exists, do not run init.
+   if it lists `--scope`, run `openspec init --tools <agents> --scope project`, otherwise `openspec init --tools <agents>`.
+   `<agents>` is `claude` in Claude Code, `codex` in Codex, or `claude,codex` if the user wants both here.
+   Without `--scope` newer versions install skills for every project on the machine. If the file exists, run init only
+   if this agent has no `openspec-propose` skill here, and only for this agent.
 3. Give OpenSpec the factory's rules. In `openspec/config.yaml`, add these under `rules:`, keeping what is there:
 
    ```yaml

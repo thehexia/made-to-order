@@ -4,6 +4,8 @@ description: One-time conversion of a repository's Spec Kit features (specs/, .s
 disable-model-invocation: true
 ---
 
+In Codex, read `CODEX.md` first. It is in the plugin's folder, two above this file's.
+
 Convert this repository's Spec Kit features to OpenSpec. It runs once per repository. $ARGUMENTS
 
 Run each `git`, `gh` or `openspec` command alone: no `cd`, `-C`, `&&`, pipes or `$(...)`. Stage files by name, and

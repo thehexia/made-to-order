@@ -3,6 +3,8 @@ name: cards
 description: Turn the current OpenSpec change's tasks.md into Jira cards, one per task group. Use after the proposal is accepted.
 ---
 
+In Codex, read `CODEX.md` first. It is in the plugin's folder, two above this file's.
+
 1. Read `.factory.json` for `jiraProject`. If it is missing, ask the user to run `/factory:setup`.
 2. Read `proposal.md`, `specs/`, `design.md` (if there is one) and `tasks.md` in `openspec/changes/<name>/`, where
    `<name>` is the worktree's folder name. If there is no `tasks.md`, stop and say so.
