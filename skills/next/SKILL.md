@@ -20,21 +20,23 @@ none of them, switch into it with `EnterWorktree` (`path`). If there are several
 
 ## Find the stage
 
-If `.factory.json` is missing, ask the user to run `/factory:setup` and stop.
-The current feature folder is `feature_directory` in `.specify/feature.json`. Its `factory.json`
-lists finished stages that leave no file: `{ "done": ["clarify", "analyze"] }`.
+Run this alone and read the JSON. Do not work the stage out from the files yourself.
 
-Take the first that applies:
+    python3 -I "${CLAUDE_PLUGIN_ROOT}/hooks/factory.py" stage
 
-| Condition | Stage | Run | Ask the user to check |
-|---|---|---|---|
-| no current `spec.md` | none | nothing | tell them to run `/factory:feature` |
-| no `plan.md`, `clarify` not done | clarify | `speckit-clarify` | the answers match what they meant |
-| no `plan.md` | plan | `speckit-plan` | approach, dependencies, what it touches |
-| no `tasks.md` | tasks | `speckit-tasks` | nothing missing, phases small enough to be one PR |
-| `analyze` not done | analyze | `speckit-analyze` | how to resolve each finding |
-| a phase has no `Jira:` key | cards | `factory:cards` | the card list |
-| otherwise | build | do not run it | tell them to run `/factory:build` |
+`features` lists each feature with its `worktree`, `stage` and `problems`. If the command says there is no
+`.factory.json`, pass that on and stop. If `features` is empty, tell the user to run `/factory:feature` and stop.
+
+| `stage` | Run | Ask the user to check |
+|---|---|---|
+| clarify | `speckit-clarify` | the answers match what they meant |
+| plan | `speckit-plan` | approach, dependencies, what it touches |
+| tasks | `speckit-tasks` | nothing missing, phases small enough to be one PR |
+| analyze | `speckit-analyze` | how to resolve each finding |
+| cards | `factory:cards` | the card list |
+| build | do not run it | tell them to run `/factory:build` |
+
+If the feature has `problems`, show them first and fix them with the user before running the stage.
 
 ## Every stage
 

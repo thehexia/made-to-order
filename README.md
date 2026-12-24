@@ -22,6 +22,16 @@ Remove it with `git worktree remove` once the feature is merged.
 
 Each stage stops for you to accept, revise or pause. The `/speckit-*` commands still work on their own.
 
+## Stage and lint
+
+`hooks/factory.py` decides what the skills used to work out from the files, so they and the pane agree.
+`factory.py stage` prints each feature's stage and cards as JSON. `factory.py lint` reports a missing Epic,
+leftover `[NEEDS CLARIFICATION]` markers, repeated task IDs, empty phases, and card keys or `Depends:` lines
+that are missing, unknown or circular (finished phases need no `Depends:`). It runs only inside Claude Code here; nothing runs it in CI.
+
+Each card records what it depends on under its phase in `tasks.md`, as `Depends: KEY-123` or `Depends: none`.
+Test it with `python3 hooks/test_factory.py`.
+
 ## Status pane
 
 In terminals and apps that support mods, a pane shows the current feature, its Epic, every stage with where the feature stands, and each
@@ -33,7 +43,7 @@ next command (`next`, `build`, `sync`, `feature`); the skills and gates work wit
 
 In repositories with a `.factory.json`, `hooks/gate.py`:
 
-- **Runs without asking:** reading (`status`, `diff`, `log`, `show`), `add` by file name, `commit -m`,
+- **Runs without asking:** `factory.py`, reading (`status`, `diff`, `log`, `show`), `add` by file name, `commit -m`,
   switching to `spec/` and `KEY-123-` branches, adding a feature worktree, pushing a `KEY-123-` branch,
   and `gh pr create` to this repository.
 - **Asks:** other pushes and PRs, commands that discard work, and Atlassian writes.

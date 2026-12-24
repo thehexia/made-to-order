@@ -22,11 +22,17 @@ not in it, switch with `EnterWorktree` (`path`); if there are several, ask which
 Keep Jira current with `transitionJiraIssue`, as `factory:sync` describes. A failed move is reported, not a
 reason to stop building. Run `factory:sync` once before picking the first card.
 
-1. Read the card keys and task IDs from the current feature's `tasks.md`. If there are none, run nothing and say to use `/factory:cards`.
+1. Run this alone and use its JSON for the feature's cards, their order and `depends`:
+
+       python3 -I "${CLAUDE_PLUGIN_ROOT}/hooks/factory.py" stage
+
+   If the feature's `stage` is not `build`, run nothing and say to use `/factory:next`. If it has `problems`,
+   show them and stop until they are fixed. A missing `Depends:` line is filled in with the user's approval.
+   Take the card's task IDs from its phase in `tasks.md`.
 2. If the factory's own files (the feature folder under `specs/`, `.specify/`, `.factory.json`) have
    uncommitted changes, commit them without asking. If there are other uncommitted changes, leave them
    out of every commit, and stop to ask only if they overlap this card.
-3. Create a branch named `<KEY>-<short-slug>`. Base it on the branch of an unmerged card it depends on;
+3. Create a branch named `<KEY>-<short-slug>`. Base it on the branch of an unmerged card listed in its `depends`;
    otherwise on the feature's `spec/` branch if it has commits not yet in the default branch; otherwise on
    the default branch.
 4. Move the card, and the Epic if it has not started, to `started`. Then run `/speckit-implement` limited to this card's task IDs. Run the tests and show their output.

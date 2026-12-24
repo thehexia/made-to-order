@@ -49,6 +49,16 @@ class Gate(unittest.TestCase):
                         self.assertEqual(self.decide(command, repo), want)
             self.assertEqual(self.decide("git push origin main", repo, {"FACTORY_UNATTENDED": "1"}), "deny")
 
+    def test_only_its_own_script(self):
+        script = pathlib.Path(GATE).with_name("factory.py")
+        with tempfile.TemporaryDirectory() as repo:
+            pathlib.Path(repo, ".factory.json").write_text("{}")
+            for verb in ("stage", "lint"):
+                self.assertEqual(self.decide(f'python3 -I "{script}" {verb}', repo), "allow")
+            for command in (f'python3 "{script}" stage', f'python3 -I "{script}" other',
+                            "python3 -I hooks/factory.py stage", f'python3 -I "{script}" lint x'):
+                self.assertIsNone(self.decide(command, repo))
+
     def test_card_moves(self):
         def move(repo, **tool_input):
             event = {"tool_name": "mcp__claude_ai_Atlassian__transitionJiraIssue", "cwd": repo, "tool_input": tool_input}

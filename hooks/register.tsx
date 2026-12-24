@@ -2,85 +2,36 @@
 import { atom, read, update } from 'claude-code'
 import type { Hook, Register } from 'claude-code'
 
-import type { Card, Feature, Status } from '../types'
+import type { Feature, Status } from '../types'
 
 const PANE = 'factory'
-const status = atom({ plugin: 'factory', key: 'status' } as const, null, { shape: 'status-2' })
+const status = atom({ plugin: 'factory', key: 'status' } as const, null, { shape: 'status-3' })
 
 type Dollar = Parameters<Hook<'session.start'>>[0]
 
-const readText = ($: Dollar, path: string) => $.fs.read(path).then(String, () => undefined)
-
-// `root` is '' for the session's directory, or a feature worktree's path with a trailing slash.
-async function currentFeature($: Dollar, root: string): Promise<string | undefined> {
-  const pointer = await readText($, `${root}.specify/feature.json`)
-  try {
-    const dir = pointer && (JSON.parse(pointer) as { feature_directory?: string }).feature_directory
-    if (dir) return dir
-  } catch {}
-  const entries = await $.fs.list(`${root}specs`).catch(() => [])
-  const names = entries.filter(e => e.kind === 'dir').map(e => e.name).sort()
-  const last = names[names.length - 1]
-
-  return last && `specs/${last}`
-}
-
-// Card keys sit under their phase heading in tasks.md as `Jira: KEY-123`.
-function parseCards(tasks: string): Card[] {
-  return tasks.split(/^(?=## )/m).flatMap(section => {
-    const key = /^\s*Jira:\s*([A-Z][A-Z0-9]*-\d+)/m.exec(section)?.[1]
-    if (!key) return []
-    const phase = section.split('\n')[0]?.replace(/^##\s*/, '') ?? ''
-    const boxes = section.match(/^\s*- \[[ xX]\]/gm) ?? []
-    const done = boxes.filter(b => /[xX]/.test(b)).length
-
-    return [{ key, phase, done, total: boxes.length, pr: '' }]
-  })
-}
-
-async function loadFeature($: Dollar, root: string): Promise<Feature | undefined> {
-  const dir = await currentFeature($, root)
-  const path = dir && (dir.startsWith('/') ? dir : `${root}${dir}`)
-  const spec = path && (await readText($, `${path}/spec.md`))
-  if (!dir || !path || !spec) return undefined
-
-  const plan = await readText($, `${path}/plan.md`)
-  const tasks = await readText($, `${path}/tasks.md`)
-  const cards = tasks ? parseCards(tasks) : []
-
-  if (cards.length) {
-    const listed = await $.process
-      .run(['gh', 'pr', 'list', '--state', 'all', '--limit', '100', '--json', 'headRefName,state'])
-      .then(
-        r => (r.exitCode === 0 ? (JSON.parse(r.stdout) as { headRefName: string; state: string }[]) : null),
-        () => null,
-      )
-    for (const card of cards) {
-      card.pr = listed
-        ? (listed.find(p => p.headRefName.startsWith(`${card.key}-`))?.state.toLowerCase() ?? 'no PR')
-        : 'PR unknown'
-    }
-  }
-
-  const progress = (await readText($, `${path}/factory.json`)) ?? ''
-  const stage = !plan
-    ? progress.includes('"clarify"') ? 'plan' : 'clarify'
-    : !tasks ? 'tasks'
-    : cards.length ? 'build'
-    : progress.includes('"analyze"') ? 'cards' : 'analyze'
-  const epic = /^\W*Epic:\W*([A-Z][A-Z0-9]*-\d+)/m.exec(spec)?.[1] ?? ''
-
-  return { feature: dir.replace(/^.*specs\//, ''), epic, stage, cards }
-}
-
-// From the main checkout the features live in worktrees; inside one, there are none below it.
+// The stage, cards and lint problems come from factory.py, which the skills use too. Null outside a factory repo.
 async function load($: Dollar): Promise<Status | null> {
-  if ((await readText($, '.factory.json')) === undefined) return null
-  const trees = await $.fs.list('.claude/worktrees').catch(() => [])
-  const roots = trees.filter(e => e.kind === 'dir').map(e => `.claude/worktrees/${e.name}/`)
-  const found = await Promise.all((roots.length ? roots : ['']).map(root => loadFeature($, root)))
+  const script = `${$.plugin.root}/hooks/factory.py`
+  const out = await $.process.run(['python3', '-I', script, 'stage']).catch(() => undefined)
+  if (out?.exitCode !== 0) return null
+  const { features } = JSON.parse(out.stdout) as Status
+  if (features.some(f => f.cards.length)) await addPullRequests($, features)
 
-  return { features: found.filter(f => f !== undefined) }
+  return { features }
+}
+
+async function addPullRequests($: Dollar, features: Feature[]) {
+  const listed = await $.process
+    .run(['gh', 'pr', 'list', '--state', 'all', '--limit', '100', '--json', 'headRefName,state'])
+    .then(
+      r => (r.exitCode === 0 ? (JSON.parse(r.stdout) as { headRefName: string; state: string }[]) : null),
+      () => null,
+    )
+  for (const card of features.flatMap(f => f.cards)) {
+    card.pr = listed
+      ? (listed.find(p => p.headRefName.startsWith(`${card.key}-`))?.state.toLowerCase() ?? 'no PR')
+      : 'PR unknown'
+  }
 }
 
 const STEPS = ['specify', 'clarify', 'plan', 'tasks', 'analyze', 'cards', 'build']
@@ -98,7 +49,7 @@ function timeline(f: Feature): { name: string; mark: string; isCurrent: boolean 
   }))
 }
 
-// The factory command that moves a feature on, matching the table in skills/next.
+// The factory command that moves a feature on from its stage.
 function actions(f: Feature): { command: string; label: string }[] {
   if (f.stage !== 'build') return [{ command: 'factory:next', label: `Next: ${f.stage}` }]
   const unbuilt = f.cards.filter(c => c.pr === 'no PR').length
@@ -166,6 +117,9 @@ export const register: Register = on => {
               <Text dimColor={card.pr === 'merged'}>
                 {card.key} {card.done}/{card.total} {card.pr} · {card.phase}
               </Text>
+            ))}
+            {f.problems.map(problem => (
+              <Text color="warning">! {problem}</Text>
             ))}
             <Box gap={2}>
               {actions(f).map(a => (

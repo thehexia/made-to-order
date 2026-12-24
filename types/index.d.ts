@@ -1,5 +1,12 @@
-export type Card = { key: string; phase: string; done: number; total: number; pr: string }
-export type Feature = { feature: string; epic: string; stage: string; cards: Card[] }
+export type Card = { key: string; phase: string; depends: string[] | null; done: number; total: number; pr: string }
+export type Feature = {
+  feature: string
+  worktree: string
+  epic: string
+  stage: string
+  cards: Card[]
+  problems: string[]
+}
 export type Status = { features: Feature[] }
 
 declare module 'claude-code' {

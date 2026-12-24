@@ -1,6 +1,6 @@
 """PreToolUse gate. Acts only inside repositories that have a .factory.json.
 
-Expected git/gh commands are approved outright. Anything else gets no opinion (your normal permission
+Expected git/gh commands, and factory.py, are approved outright. Anything else gets no opinion (your normal permission
 rules apply), except merges (blocked), and pushes, PRs and destructive commands (held for approval).
 """
 import json
@@ -118,9 +118,18 @@ def expected_gh(args):
     return False
 
 
+def expected_script(args):
+    """This plugin's own read-only helper, and no other script."""
+    return (len(args) == 3 and args[0] == "-I" and args[2] in ("stage", "lint")
+            and pathlib.Path(args[1]).is_absolute()
+            and pathlib.Path(args[1]).resolve() == pathlib.Path(__file__).resolve().with_name("factory.py"))
+
+
 def expected(argv):
     if not argv or len(argv) < 2:
         return False
+    if argv[0] == "python3":
+        return expected_script(argv[1:])
     if argv[0] == "git":
         return expected_git(argv[1], argv[2:])
     return argv[0] == "gh" and expected_gh(argv[1:])
