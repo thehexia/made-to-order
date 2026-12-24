@@ -26,7 +26,8 @@ Each stage stops for you to accept, revise or pause. The `/speckit-*` commands s
 
 In terminals and apps that support mods, a pane shows the current feature, its Epic, the stage, and each
 card with its pull request. It reads the repository and `gh`, and refreshes after each turn.
-`/factory-status` reopens it. It only displays: the skills and gates work without it.
+`/factory-status` reopens it. From the main checkout it lists every feature worktree. Its buttons run the
+next command (`next`, `build`, `sync`, `feature`); the skills and gates work without it.
 
 ## Gates
 

@@ -28,6 +28,18 @@ test('the pane shows the feature, Epic and cards from the repo', async ($, on) =
     },
   }))
 
+  on('fs.list', (_, e) => {
+    if (!e.path?.endsWith('specs')) throw new Error('missing')
+
+    return { value: [] }
+  })
+  const ran: string[] = []
+  on('command.run', (_, e) => {
+    ran.push(`${e.command} ${e.args}`.trim())
+
+    return {}
+  })
+
   await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
   const ui = await $.ui.mount({
     plugin: 'factory',
@@ -46,4 +58,8 @@ test('the pane shows the feature, Epic and cards from the repo', async ($, on) =
 
   expect(await ui.find({ type: 'Text', text: /NZRO-1 · build/ })).toBeDefined()
   expect(await ui.find({ type: 'Text', text: /NZRO-2 1\/2 open/ })).toBeDefined()
+
+  await ui.press({ key: '001-login:factory:sync' })
+  await ui.press({ key: 'feature' })
+  expect(ran).toEqual(['factory:sync', 'factory:feature'])
 })
