@@ -15,7 +15,7 @@ Needs `gh` (logged in), the Atlassian connector, `python3`, and `specify` or `uv
 1. `/factory:setup <JIRA_KEY>`
 2. `/factory:next <feature or EPIC-KEY>` creates or adopts the Epic and writes the spec
 3. `/factory:next`, once per stage: clarify, plan, tasks, analyze, cards
-4. `/factory:build`, one card per run
+4. `/factory:build` for one card, or `/factory:build all` for every remaining card without stopping between
 
 Each feature gets its own worktree under `.claude/worktrees/`, and its cards are built there.
 Remove it with `git worktree remove` once the feature is merged.

@@ -2,7 +2,7 @@
 name: build
 description: Implement Jira cards from the current feature, one branch and one reviewed pull request per card.
 disable-model-invocation: true
-argument-hint: "[CARD-KEY]"
+argument-hint: "[CARD-KEY | all]"
 ---
 
 ## Running git and gh
@@ -10,7 +10,11 @@ argument-hint: "[CARD-KEY]"
 Run each `git` or `gh` command alone: no `cd`, `-C`, `&&`, pipes or `$(...)`. The gate approves only that
 shape. Stage files by name, and give commit messages as `-m` arguments (one per paragraph, no newlines).
 
-Implement the card $ARGUMENTS. If no key is given, take the next card in dependency order that has no PR.
+Build: $ARGUMENTS
+
+- A card key builds that card. Nothing builds the next card in dependency order that has no PR.
+- `all` is the user's approval for every card with no PR: list them in dependency order, then build each one
+  with the steps below without asking in between.
 
 Work in the feature's worktree (`.claude/worktrees/<slug>`, see `git worktree list`). If the session is
 not in it, switch with `EnterWorktree` (`path`); if there are several, ask which feature. Never remove a worktree.
@@ -29,4 +33,13 @@ not in it, switch with `EnterWorktree` (`path`); if there are several, ask which
    the default branch (never the local `spec/` branch; its commits ride along in the PR).
    Never merge. Run the push and the PR command each on its own, as
    `git push -u origin <branch>` and `gh pr create --title "..." --base <base> --body-file <file>`.
-7. Report the PR link and stop. Do one card per run.
+7. Report the PR link.
+
+## After a card
+
+- With `all`, go on to the next card. Each still gets its own branch, review and PR.
+  Stop the whole run, and say why and which cards remain, if tests still fail, the reviewer's findings are
+  unresolved after two rounds, a push or PR fails, a card depends on two or more unmerged branches,
+  or the work needs a decision the spec does not answer. Never build on top of a card that failed.
+  End with a table of cards, PR links and each PR's base.
+- Otherwise stop. If more cards remain, ask once whether to build all of them; if yes, continue as `all`.
