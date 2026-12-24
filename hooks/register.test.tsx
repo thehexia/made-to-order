@@ -56,7 +56,9 @@ test('the pane shows the feature, Epic and cards from the repo', async ($, on) =
     },
   })
 
-  expect(await ui.find({ type: 'Text', text: /NZRO-1 · build/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /NZRO-1/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /✓ analyze/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /▶ build \(0\/1 merged\)/ })).toBeDefined()
   expect(await ui.find({ type: 'Text', text: /NZRO-2 1\/2 open/ })).toBeDefined()
 
   await ui.press({ key: '001-login:factory:sync' })

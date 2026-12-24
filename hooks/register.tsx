@@ -83,6 +83,21 @@ async function load($: Dollar): Promise<Status | null> {
   return { features: found.filter(f => f !== undefined) }
 }
 
+const STEPS = ['specify', 'clarify', 'plan', 'tasks', 'analyze', 'cards', 'build']
+
+// Every step with its mark: done, current, or still to come. A feature whose cards are all merged is finished.
+function timeline(f: Feature): { name: string; mark: string; isCurrent: boolean }[] {
+  const merged = f.cards.filter(c => c.pr === 'merged').length
+  const isFinished = f.cards.length > 0 && merged === f.cards.length
+  const at = isFinished ? STEPS.length : STEPS.indexOf(f.stage)
+
+  return STEPS.map((step, i) => ({
+    name: step === 'build' && f.cards.length ? `build (${merged}/${f.cards.length} merged)` : step,
+    mark: i < at ? '✓' : i === at ? '▶' : '○',
+    isCurrent: i === at,
+  }))
+}
+
 // The factory command that moves a feature on, matching the table in skills/next.
 function actions(f: Feature): { command: string; label: string }[] {
   if (f.stage !== 'build') return [{ command: 'factory:next', label: `Next: ${f.stage}` }]
@@ -139,9 +154,14 @@ export const register: Register = on => {
         {now.features.map(f => (
           <Box flexDirection="column">
             <Text bold>{f.feature}</Text>
-            <Text>
-              {f.epic || 'no Epic'} · {f.stage}
-            </Text>
+            <Text dimColor>{f.epic || 'no Epic'}</Text>
+            <Box flexDirection="column">
+              {timeline(f).map(step => (
+                <Text bold={step.isCurrent} dimColor={!step.isCurrent}>
+                  {step.mark} {step.name}
+                </Text>
+              ))}
+            </Box>
             {f.cards.map(card => (
               <Text dimColor={card.pr === 'merged'}>
                 {card.key} {card.done}/{card.total} {card.pr} · {card.phase}
