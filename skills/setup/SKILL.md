@@ -1,0 +1,19 @@
+---
+name: setup
+description: Set up the software factory in the current repository (Spec Kit init if needed, Jira project, .factory.json).
+disable-model-invocation: true
+argument-hint: "[JIRA_PROJECT_KEY]"
+---
+
+Set up the factory in the current repository. Requested Jira project key: $ARGUMENTS
+
+1. If `.specify/` does not exist, initialize Spec Kit. Use `specify` if installed, otherwise
+   `uvx --from git+https://github.com/github/spec-kit.git specify`:
+   `specify init --here --force --integration claude`
+   If a flag is rejected, read `specify init --help` rather than guessing.
+   If `.specify/` already exists, do not run init.
+2. If `.factory.json` does not exist, create it as `{ "jiraProject": "<KEY>" }`. If no key was given,
+   list the Jira projects the user can create in and ask which one. Keep an existing file unless a key was given.
+3. Check `gh auth status` and `git remote -v`, and report anything missing.
+4. Tell the user the next step: `/speckit-specify <feature>`, then `/speckit-clarify`, `/speckit-plan`,
+   `/speckit-tasks`, `/speckit-analyze`, `/factory:cards`, `/factory:build`.

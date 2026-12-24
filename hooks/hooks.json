@@ -1,0 +1,10 @@
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash|mcp__.*Atlassian.*__(createJiraIssue|executeWrite|executeDestructive)",
+        "hooks": [{ "type": "command", "command": "python3 -I \"${CLAUDE_PLUGIN_ROOT}/hooks/gate.py\"" }]
+      }
+    ]
+  }
+}

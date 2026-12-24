@@ -1,0 +1,36 @@
+# factory
+
+A Claude Code plugin that runs a software factory on top of Spec Kit: Jira cards from `tasks.md`,
+then one reviewed pull request per card.
+
+## Install
+
+    claude plugin marketplace add /path/to/claudeflow
+    claude plugin install factory@claudeflow
+
+Needs `gh` (logged in), the Atlassian connector, `python3`, and `specify` or `uvx`.
+
+## Use, in any repository
+
+1. `/factory:setup <JIRA_KEY>`
+2. `/speckit-specify`, `/speckit-clarify`, `/speckit-plan`, `/speckit-tasks`, `/speckit-analyze`
+3. `/factory:cards`
+4. `/factory:build` (one card per run)
+
+## Gates
+
+In repositories with a `.factory.json`, hooks ask before Atlassian writes, `git push` and
+`gh pr create`, and block `gh pr merge`. They match command text, so treat them as a guard
+against mistakes, not a security boundary. Use branch protection for that.
+
+## Unattended runs
+
+Create the cards interactively first. Then, for one card per run:
+
+    FACTORY_UNATTENDED=1 claude -p "/factory:build" \
+      --permission-mode acceptEdits \
+      --allowedTools "Bash(git:*)" "Bash(gh pr create:*)"
+
+With `FACTORY_UNATTENDED=1`, pushing a card branch (`KEY-123-...`) and opening a PR are no longer
+held for approval. Merging, other pushes and Atlassian writes stay blocked. Add `--allowedTools`
+entries for your test commands.
