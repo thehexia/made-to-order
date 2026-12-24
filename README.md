@@ -17,6 +17,9 @@ Needs `gh` (logged in), the Atlassian connector, `python3`, and `specify` or `uv
 3. `/factory:next`, once per stage: clarify, plan, tasks, analyze, cards
 4. `/factory:build`, one card per run
 
+Each feature gets its own worktree under `.claude/worktrees/`, and its cards are built there.
+Remove it with `git worktree remove` once the feature is merged.
+
 Each stage stops for you to accept, revise or pause. The `/speckit-*` commands still work on their own.
 
 ## Status pane
