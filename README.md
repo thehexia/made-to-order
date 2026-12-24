@@ -13,9 +13,16 @@ Needs `gh` (logged in), the Atlassian connector, `python3`, and `specify` or `uv
 ## Use, in any repository
 
 1. `/factory:setup <JIRA_KEY>`
-2. `/speckit-specify`, `/speckit-clarify`, `/speckit-plan`, `/speckit-tasks`, `/speckit-analyze`
-3. `/factory:cards`
-4. `/factory:build` (one card per run)
+2. `/factory:start <feature or EPIC-KEY>` (creates or adopts the Epic, then writes the spec)
+3. `/speckit-clarify`, `/speckit-plan`, `/speckit-tasks`, `/speckit-analyze`
+4. `/factory:cards` (Stories under the Epic)
+5. `/factory:build` (one card per run)
+
+## Status pane
+
+In terminals and apps that support mods, a pane shows the current feature, its Epic, the stage, and each
+card with its pull request. It reads the repository and `gh`, and refreshes after each turn.
+`/factory-status` reopens it. It only displays: the skills and gates work without it.
 
 ## Gates
 

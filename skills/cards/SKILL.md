@@ -9,5 +9,6 @@ description: Turn the current Spec Kit feature's tasks.md into Jira cards, one p
    acceptance criteria taken from the spec, and the cards it depends on.
 4. Skip any phase that already has a card key recorded in `tasks.md`, so reruns do not duplicate.
 5. Show the drafted list and wait for the user's approval.
-6. Create the cards as Stories with the Atlassian tools. If those tools are unavailable, say so; never invent keys.
+6. Create the cards as Stories with the Atlassian tools, with the `Epic:` key from `spec.md` as their parent.
+   If `spec.md` has no Epic key, ask for one or create the Epic first, with approval. If those tools are unavailable, say so; never invent keys.
 7. Record each key in `tasks.md` as `Jira: KEY-123` under its phase heading, right after that card is created.
