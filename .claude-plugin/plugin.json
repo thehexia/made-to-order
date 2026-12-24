@@ -1,6 +1,6 @@
 {
   "name": "factory",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "A software factory on Spec Kit: Jira cards from tasks, one reviewed PR per card, with approvals enforced by hooks.",
   "license": "UNLICENSED",
   "types": "./types/index.d.ts"

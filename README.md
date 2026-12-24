@@ -13,10 +13,11 @@ Needs `gh` (logged in), the Atlassian connector, `python3`, and `specify` or `uv
 ## Use, in any repository
 
 1. `/factory:setup <JIRA_KEY>`
-2. `/factory:start <feature or EPIC-KEY>` (creates or adopts the Epic, then writes the spec)
-3. `/speckit-clarify`, `/speckit-plan`, `/speckit-tasks`, `/speckit-analyze`
-4. `/factory:cards` (Stories under the Epic)
-5. `/factory:build` (one card per run)
+2. `/factory:next <feature or EPIC-KEY>` creates or adopts the Epic and writes the spec
+3. `/factory:next`, once per stage: clarify, plan, tasks, analyze, cards
+4. `/factory:build`, one card per run
+
+Each stage stops for you to accept, revise or pause. The `/speckit-*` commands still work on their own.
 
 ## Status pane
 

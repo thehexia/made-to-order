@@ -15,5 +15,5 @@ Set up the factory in the current repository. Requested Jira project key: $ARGUM
 2. If `.factory.json` does not exist, create it as `{ "jiraProject": "<KEY>" }`. If no key was given,
    list the Jira projects the user can create in and ask which one. Keep an existing file unless a key was given.
 3. Check `gh auth status` and `git remote -v`, and report anything missing.
-4. Tell the user the next step: `/factory:start <feature or EPIC-KEY>`, then `/speckit-clarify`, `/speckit-plan`,
-   `/speckit-tasks`, `/speckit-analyze`, `/factory:cards`, `/factory:build`.
+4. Tell the user the next step: `/factory:next <feature or EPIC-KEY>`, then `/factory:next` for each
+   following stage, and `/factory:build` once the cards exist.

@@ -61,7 +61,12 @@ async function load($: Dollar): Promise<Status | null> {
     }
   }
 
-  const stage = !plan ? 'clarify / plan' : !tasks ? 'tasks' : !cards.length ? 'analyze / cards' : 'build'
+  const progress = (await readText($, `${dir}/factory.json`)) ?? ''
+  const stage = !plan
+    ? progress.includes('"clarify"') ? 'plan' : 'clarify'
+    : !tasks ? 'tasks'
+    : cards.length ? 'build'
+    : progress.includes('"analyze"') ? 'cards' : 'analyze'
   const epic = /^\W*Epic:\W*([A-Z][A-Z0-9]*-\d+)/m.exec(spec)?.[1] ?? ''
 
   return { feature: dir.replace(/^.*specs\//, ''), epic, stage, cards }
@@ -102,7 +107,7 @@ export const register: Register = on => {
 
     return (
       <Box flexDirection="column">
-        <Text bold>{now.feature || 'No feature yet: /factory:start'}</Text>
+        <Text bold>{now.feature || 'No feature yet: /factory:next'}</Text>
         {now.feature !== '' && (
           <Text>
             {now.epic || 'no Epic'} · {now.stage}
