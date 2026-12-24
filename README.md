@@ -14,7 +14,8 @@ Needs `gh` (logged in), the Atlassian connector, `python3`, and `openspec`
 ## Use, in any repository
 
 1. `/factory:setup <JIRA_KEY>`
-2. `/factory:feature <feature or EPIC-KEY>` creates or adopts the Epic and proposes the change: proposal, specs,
+2. `/factory:feature <feature or EPIC-KEY>` asks you up to five questions about what to build, creates or adopts
+   the Epic, and proposes the change: proposal, specs,
    design and tasks in one step
 3. `/factory:next` creates the cards, one per task group
 4. `/factory:build` for one card, or `/factory:build all` for every remaining card without stopping between
@@ -28,7 +29,7 @@ Each stage stops for you to accept, revise or pause. The `openspec-*` skills sti
 
 `hooks/factory.py` decides what the skills used to work out from the files, so they and the pane agree.
 `factory.py stage` prints each feature's stage and cards as JSON. `factory.py lint` runs `openspec validate` and
-also reports a missing Epic, repeated task IDs, empty groups, tasks outside a group, and card keys or `Depends:`
+also reports a missing Epic, a proposal that does not record your decisions and its assumptions, repeated task IDs, empty groups, tasks outside a group, and card keys or `Depends:`
 lines that are missing, unknown or circular (finished groups need no `Depends:`). Nothing runs it in CI.
 
 Each card records what it depends on under its group in `tasks.md`, as `Depends: KEY-123` or `Depends: none`.

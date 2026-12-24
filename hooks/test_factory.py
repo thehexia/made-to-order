@@ -117,6 +117,15 @@ class Factory(unittest.TestCase):
                 self.assertEqual(lint.returncode, 1)
                 self.assertIn(want, lint.stdout)
 
+    def test_questions_must_be_recorded_before_cards(self):
+        none = TASKS.replace("Jira: FT-2\n", "").replace("Jira: FT-3\n", "")
+        self.change(tasks=none)
+        self.assertIn("no `## Decisions`", self.script("lint").stdout)
+        self.change(tasks=none, proposal="Epic: FT-1\n\n## Decisions\n\n## Assumptions\n\n- One\n")
+        self.assertIn("no `## Decisions`", self.script("lint").stdout)
+        self.change(tasks=none, proposal="Epic: FT-1\n\n## Decisions\n\n- Where? Home.\n\n## Assumptions\n\nNone\n")
+        self.assertEqual(self.script("lint").stdout, "No problems.\n")
+
     def test_lint_includes_openspec_errors_only(self):
         self.change()
         self.issues([{"level": "ERROR", "path": "thing", "message": "no scenario"}, {"level": "WARNING", "message": "long"}])

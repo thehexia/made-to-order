@@ -90,6 +90,11 @@ def lint(proposal, tasks, found, at, project):
     """(file, problem) pairs for what OpenSpec's own validation does not cover."""
     if at != "propose" and not EPIC.search(proposal):
         yield "proposal.md", "no `Epic: KEY-123` line"
+    # Checked until there are cards, so features already under way are not held up.
+    if at == "cards" and not any(g["key"] for g in found):
+        for section in ("Decisions", "Assumptions"):
+            if not re.search(rf"^## {section}\s*\n\s*[^\s#]", proposal, re.M):
+                yield "proposal.md", f"no `## {section}` section; were the user's questions asked?"
     if TASK.search(re.split(r"^## ", tasks, maxsplit=1, flags=re.M)[0]):
         yield "tasks.md", "tasks outside any `## ` group, so no card would include them"
 

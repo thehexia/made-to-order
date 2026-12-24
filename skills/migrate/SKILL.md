@@ -42,7 +42,7 @@ give commit messages as `-m` arguments. Run it from the main checkout, not a fea
    | `Epic: KEY-123` | the same line, under the title of `proposal.md` |
    | `FR-001` requirements, and measurable `SC-001` criteria that describe behavior | `### Requirement:` in `specs/<capability>/spec.md`, using SHALL or MUST |
    | acceptance scenarios and edge cases | `#### Scenario:` with WHEN and THEN, under the requirement they prove |
-   | clarifications | the requirement or decision they settled |
+   | clarifications, and anything assumed | the requirement they settled, and `## Decisions` and `## Assumptions` in `proposal.md` (`None recorded` if empty) |
    | `plan.md`, `research.md`, `data-model.md`, `contracts/` | `design.md`: context, decisions with alternatives, risks |
    | `quickstart.md` | a `## Manual checks` section in `design.md` |
    | `checklists/` | not carried over |
