@@ -3,21 +3,61 @@
 A plugin for Claude Code and Codex that runs a software factory on top of [OpenSpec](https://github.com/Fission-AI/OpenSpec): Jira cards from `tasks.md`,
 then one reviewed pull request per card.
 
-## Install
+## Set up
+
+### 1. Once per computer, for either tool
+
+You need `python3`, Node.js, a Jira project, and:
+
+    gh auth login
+    npm install -g @fission-ai/openspec
+
+OpenSpec was tried with 1.9.0 and 2.4.2.
+
+### 2a. Claude Code
+
+Install the plugin and connect Atlassian. Skip the last line if you already use the Atlassian connector from claude.ai.
 
     claude plugin marketplace add thehexia/made-to-order
     claude plugin install factory@made-to-order
+    claude mcp add --scope user --transport http atlassian https://mcp.atlassian.com/v2/mcp
 
-In Codex (tried with 0.178.0, not yet for a whole feature with a real model):
+Then start `claude` and sign in to Atlassian with `/mcp`. To share the plugin with everyone who works on a repository, run the
+first two commands there with `--scope project` and commit `.claude/settings.json`.
+
+### 2b. Codex
+
+Tried with 0.178.0, but not yet for a whole feature with a real model.
 
     codex plugin marketplace add thehexia/made-to-order
     codex plugin add factory@made-to-order
+    codex mcp add atlassian --url https://mcp.atlassian.com/v2/mcp
+    codex mcp login atlassian
 
-Then review and trust its three hooks with `/hooks`, and again after each update. Until you do, Codex skips them and nothing is gated.
-Commands there start with `$` instead of `/`, such as `$factory:setup`. There is no status pane. [CODEX.md](CODEX.md) has the other differences.
+Keep `atlassian` in the server's name: the gate finds its tools by it. Then start `codex`, open `/hooks`, and review and trust
+the plugin's three hooks. Do it again after each update. **Until you do, Codex skips them and nothing is gated.**
 
-Needs `gh` (logged in), the Atlassian connector, `python3`, and `openspec`
-(`npm install -g @fission-ai/openspec`; tried with 1.9.0 and 2.4.2).
+### 3. Once per repository
+
+It needs a GitHub remote. Start the tool in the repository and run the setup with your Jira project's key:
+
+| Claude Code | Codex |
+|---|---|
+| `/factory:setup NZRO` | `$factory:setup NZRO` |
+
+It adds OpenSpec, writes `.factory.json`, proposes the [checks](#checks) each card must pass, and commits them. Push that commit to
+your default branch, so the checks can run without asking. If you use both tools in one repository, tell it so and it sets up OpenSpec for both.
+
+### What differs in Codex
+
+| | Claude Code | Codex |
+|---|---|---|
+| Commands | `/factory:next` | `$factory:next` |
+| Creating an Epic or cards | asks you to allow each one | reply exactly `approve jira` to the list it shows |
+| Anything else the gate would ask about | asks you | blocked; run it yourself |
+| Status pane | yes | no |
+
+The rest of this page uses Claude Code's commands. [CODEX.md](CODEX.md) is what the skills tell Codex to read.
 
 ## Use, in any repository
 
