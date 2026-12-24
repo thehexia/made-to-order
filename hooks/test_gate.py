@@ -73,16 +73,45 @@ class Gate(unittest.TestCase):
                         self.assertEqual(codex("PreToolUse", command, repo), before[want])
                         self.assertEqual(codex("PermissionRequest", command, repo), request[want])
 
+    def test_codex_jira_approval(self):
+        with tempfile.TemporaryDirectory() as repo, tempfile.TemporaryDirectory() as data:
+            pathlib.Path(repo, ".factory.json").write_text('{"jiraProject": "NZRO"}')
+
+            def codex(hook, turn, session="s", env=data, **more):
+                event = {"hook_event_name": hook, "session_id": session, "turn_id": turn, "cwd": repo, **more}
+                out = subprocess.run([sys.executable, "-I", GATE, "codex"], input=json.dumps(event), text=True,
+                                     capture_output=True, check=True, env={**os.environ, "PLUGIN_DATA": env}).stdout
+                return json.loads(out)["hookSpecificOutput"] if out else None
+
+            def create(turn, project="NZRO", tool="createJiraIssue", hook="PreToolUse", **more):
+                said = codex(hook, turn, tool_name=f"mcp__atlassian__{tool}", tool_input={"projectKey": project}, **more)
+                return said and said.get("permissionDecision", said.get("decision", {}).get("behavior"))
+
+            self.assertEqual(create("1"), "deny")
+            for prompt in ("yes", "do not approve jira", "approve jira?"):
+                self.assertIsNone(codex("UserPromptSubmit", "1", prompt=prompt))
+            self.assertEqual(create("1"), "deny")
+            self.assertIn("additionalContext", codex("UserPromptSubmit", "2", prompt=" Approve Jira\n"))
+            self.assertIsNone(create("2"))
+            self.assertEqual(create("2", hook="PermissionRequest"), "allow")
+            for refused in (create("3"), create("2", session="other"), create("2", project="YUGI"), create("2", env=""),
+                            create("", session=""), create("2", tool="executeWrite"), create("2", tool="executeDestructive")):
+                self.assertEqual(refused, "deny")
+
     def test_codex_packaging(self):
         root = pathlib.Path(GATE).parents[1]
         claude, codex = (json.loads((root / d / "plugin.json").read_text()) for d in (".claude-plugin", ".codex-plugin"))
         self.assertEqual([codex[k] for k in ("name", "version", "description")], [claude[k] for k in ("name", "version", "description")])
         hooks = json.loads((root / codex["hooks"]).read_text())["hooks"]
         ours = json.loads((root / "hooks/hooks.json").read_text())["hooks"]["PreToolUse"][0]
-        self.assertEqual(set(hooks), {"PreToolUse", "PermissionRequest"})
-        for [entry] in hooks.values():
-            self.assertEqual(entry["matcher"], ours["matcher"])
+        self.assertEqual(set(hooks), {"PreToolUse", "PermissionRequest", "UserPromptSubmit"})
+        for name, [entry] in hooks.items():
+            self.assertEqual(entry.get("matcher"), None if name == "UserPromptSubmit" else ours["matcher"])
             self.assertTrue(entry["hooks"][0]["command"].endswith("gate.py\" codex"))
+        for skill in (root / "skills").glob("*/SKILL.md"):
+            policy = skill.parent / "agents/openai.yaml"
+            self.assertEqual("disable-model-invocation: true" in skill.read_text(),
+                             policy.is_file() and "allow_implicit_invocation: false" in policy.read_text(), skill)
 
     def test_only_its_own_script(self):
         script = pathlib.Path(GATE).with_name("factory.py")

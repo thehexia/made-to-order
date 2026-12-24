@@ -5,6 +5,8 @@ disable-model-invocation: true
 argument-hint: "[CARD-KEY | all]"
 ---
 
+In Codex, read `CODEX.md` first. It is in the plugin's folder, two above this file's.
+
 ## Running git, gh and openspec
 
 Run each `git`, `gh` or `openspec` command alone: no `cd`, `-C`, `&&`, pipes or `$(...)`. The gate approves only
@@ -49,7 +51,7 @@ reason to stop building. Run `factory:sync` once before picking the first card.
 
 ## Verify
 
-Run this alone, with the longest timeout Bash allows, or in the background if the checks take longer than that:
+Run this alone, with the longest timeout your shell tool allows, or in the background if the checks take longer than that:
 
     python3 -I "${CLAUDE_PLUGIN_ROOT}/hooks/factory.py" verify
 
@@ -59,7 +61,7 @@ with `VERIFIED` for the committed code.
 - `FAILED`: find the cause, fix it, commit and run it again. After three failed runs in a row, stop and report
   what still fails, what you tried and what you think is wrong. Do not push.
 - `PASSED, BUT NOT RECORDED`: commit this card's files and run it again. If what is left is not this card's, or
-  the checks themselves leave files behind, stop and ask.
+  the checks themselves leave files behind, stop and ask. If it cannot save the record, it needs to run outside the sandbox.
 - No `verify` commands: run the repository's tests yourself, show their output, and say with the PR link that no
   checks are enforced here and `/factory:setup` can add them.
 

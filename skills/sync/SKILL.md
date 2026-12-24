@@ -3,6 +3,8 @@ name: sync
 description: Move the current feature's Jira cards to match the state of their branches and pull requests. Use after PRs are merged, and before building.
 ---
 
+In Codex, read `CODEX.md` first. It is in the plugin's folder, two above this file's.
+
 Status names come from `statuses` in `.factory.json`, defaulting to
 `{ "started": "In Progress", "review": "QA", "done": "Done" }`.
 

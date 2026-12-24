@@ -5,6 +5,8 @@ disable-model-invocation: true
 argument-hint: "<feature description | EPIC-KEY>"
 ---
 
+In Codex, read `CODEX.md` first. It is in the plugin's folder, two above this file's.
+
 Start a feature from: $ARGUMENTS
 
 If `.factory.json` or `openspec/config.yaml` is missing, ask the user to run `/factory:setup` and stop.
@@ -59,7 +61,7 @@ why nothing needs deciding. "I can make a reasonable assumption" is not a reason
 ## The stage
 
 1. Before running, say in two lines which stage this is and what it produces.
-2. Run it with the Skill tool.
+2. Run it as a skill.
 3. Summarize the result, including open questions and assumptions, and say what to check.
 4. Ask whether to accept, revise or pause. To revise a proposal, use `openspec-update-change`.
 5. On accept, commit without asking: stage only the files this stage created or changed, with a message such as
