@@ -1,5 +1,5 @@
 {
   "name": "claudeflow",
   "owner": { "name": "claudeflow" },
-  "plugins": [{ "name": "factory", "source": "./", "description": "Spec Kit software factory" }]
+  "plugins": [{ "name": "factory", "source": "./", "description": "OpenSpec software factory" }]
 }

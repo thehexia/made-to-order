@@ -1,6 +1,6 @@
 """PreToolUse gate. Acts only inside repositories that have a .factory.json.
 
-Expected git/gh commands, and factory.py, are approved outright. Anything else gets no opinion (your normal permission
+Expected git, gh and openspec commands, and factory.py, are approved outright. Anything else gets no opinion (your normal permission
 rules apply), except merges (blocked), and pushes, PRs and destructive commands (held for approval).
 """
 import json
@@ -71,6 +71,8 @@ def expected_git(sub, args):
         return reads(("--abbrev-ref", "--show-toplevel", "--verify", "--short"))
     if sub == "branch":
         return options(args, ("--show-current", "-a", "-v", "-vv", "--list")) == []
+    if sub == "fetch":
+        return args == ["origin"]
     if sub == "remote":
         return args == ["-v"]
     if sub == "add":
@@ -120,9 +122,15 @@ def expected_gh(args):
 
 def expected_script(args):
     """This plugin's own helper, and no other script."""
-    return (len(args) == 3 and args[0] == "-I" and args[2] in ("stage", "lint", "approve", "complete")
+    return (len(args) == 3 and args[0] == "-I" and args[2] in ("stage", "lint", "archive")
             and pathlib.Path(args[1]).is_absolute()
             and pathlib.Path(args[1]).resolve() == pathlib.Path(__file__).resolve().with_name("factory.py"))
+
+
+def expected_openspec(args):
+    """Reading, and starting a change, in this repository. Archiving goes through factory.py."""
+    known = args[0] in ("status", "instructions", "validate", "list", "show", "schemas", "context") or args[:2] == ["new", "change"]
+    return known and all(inside(a) if not a.startswith("-") else not a.startswith("--store") for a in args)
 
 
 def expected(argv):
@@ -130,6 +138,8 @@ def expected(argv):
         return False
     if argv[0] == "python3":
         return expected_script(argv[1:])
+    if argv[0] == "openspec":
+        return expected_openspec(argv[1:])
     if argv[0] == "git":
         return expected_git(argv[1], argv[2:])
     return argv[0] == "gh" and expected_gh(argv[1:])

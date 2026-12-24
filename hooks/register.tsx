@@ -5,7 +5,7 @@ import type { Hook, Register } from 'claude-code'
 import type { Feature, Status } from '../types'
 
 const PANE = 'factory'
-const status = atom({ plugin: 'factory', key: 'status' } as const, null, { shape: 'status-4' })
+const status = atom({ plugin: 'factory', key: 'status' } as const, null, { shape: 'status-5' })
 
 type Dollar = Parameters<Hook<'session.start'>>[0]
 
@@ -34,13 +34,13 @@ async function addPullRequests($: Dollar, features: Feature[]) {
   }
 }
 
-const STEPS = ['specify', 'clarify', 'plan', 'tasks', 'analyze', 'cards', 'build']
+const STEPS = ['propose', 'cards', 'build', 'archive']
 
-// Every step with its mark: done, current, or still to come. A feature whose cards are all merged is finished.
+// Every step with its mark: done, current, or still to come. Once every card is merged, only the archive is left.
 function timeline(f: Feature): { name: string; mark: string; isCurrent: boolean }[] {
   const merged = f.cards.filter(c => c.pr === 'merged').length
   const isFinished = f.cards.length > 0 && merged === f.cards.length
-  const at = isFinished ? STEPS.length : STEPS.indexOf(f.stage)
+  const at = !isFinished ? STEPS.indexOf(f.stage) : f.archived ? STEPS.length : STEPS.indexOf('archive')
 
   return STEPS.map((step, i) => ({
     name: step === 'build' && f.cards.length ? `build (${merged}/${f.cards.length} merged)` : step,
@@ -105,7 +105,7 @@ export const register: Register = on => {
         {now.features.map(f => (
           <Box flexDirection="column">
             <Text bold>{f.feature}</Text>
-            <Text dimColor>{f.epic || 'no Epic'} · {f.status || 'no status'}</Text>
+            <Text dimColor>{f.epic || 'no Epic'}</Text>
             <Box flexDirection="column">
               {timeline(f).map(step => (
                 <Text bold={step.isCurrent} dimColor={!step.isCurrent}>
@@ -115,7 +115,7 @@ export const register: Register = on => {
             </Box>
             {f.cards.map(card => (
               <Text dimColor={card.pr === 'merged'}>
-                {card.key} {card.done}/{card.total} {card.pr} · {card.phase}
+                {card.key} {card.done}/{card.total} {card.pr} · {card.group}
               </Text>
             ))}
             {f.problems.map(problem => (

@@ -5,10 +5,10 @@ disable-model-invocation: true
 argument-hint: "[CARD-KEY | all]"
 ---
 
-## Running git and gh
+## Running git, gh and openspec
 
-Run each `git` or `gh` command alone: no `cd`, `-C`, `&&`, pipes or `$(...)`. The gate approves only that
-shape. Stage files by name, and give commit messages as `-m` arguments (one per paragraph, no newlines).
+Run each `git`, `gh` or `openspec` command alone: no `cd`, `-C`, `&&`, pipes or `$(...)`. The gate approves only
+that shape. Stage files by name, and give commit messages as `-m` arguments (one per paragraph, no newlines).
 
 Build: $ARGUMENTS
 
@@ -22,26 +22,25 @@ not in it, switch with `EnterWorktree` (`path`); if there are several, ask which
 Keep Jira current with `transitionJiraIssue`, as `factory:sync` describes. A failed move is reported, not a
 reason to stop building. Run `factory:sync` once before picking the first card.
 
-1. First run `python3 -I "${CLAUDE_PLUGIN_ROOT}/hooks/factory.py" approve` alone (step 2 commits any change
-   it makes), without asking about it. Then run this alone and use its JSON for the feature's cards, their order and `depends`:
+1. Run this alone and use its JSON for the feature's cards, their order and `depends`:
 
        python3 -I "${CLAUDE_PLUGIN_ROOT}/hooks/factory.py" stage
 
    If the feature's `stage` is not `build`, run nothing and say to use `/factory:next`. If it has `problems`,
    show them and stop until they are fixed. A missing `Depends:` line is filled in with the user's approval.
-   Take the card's task IDs from its phase in `tasks.md`.
-2. If the factory's own files (the feature folder under `specs/`, `.specify/`, `.factory.json`) have
-   uncommitted changes, commit them without asking. If there are other uncommitted changes, leave them
-   out of every commit, and stop to ask only if they overlap this card.
+   Take the card's task IDs from its group in `tasks.md`.
+2. If the factory's own files (`openspec/`, `.factory.json`) have uncommitted changes, commit them without asking.
+   If there are other uncommitted changes, leave them out of every commit, and stop to ask only if they overlap this card.
 3. Create a branch named `<KEY>-<short-slug>`. Base it on the branch of an unmerged card listed in its `depends`;
    otherwise on the feature's `spec/` branch if it has commits not yet in the default branch; otherwise on
    the default branch.
-4. Move the card, and the Epic if it has not started, to `started`. Then run `/speckit-implement` limited to this card's task IDs. Run the tests and show their output.
+4. Move the card, and the Epic if it has not started, to `started`. Then run `openspec-apply-change` for this
+   change, limited to this card's task IDs: stop after them even though other tasks remain. Run the tests and show their output.
 5. Commit, then have the `factory:reviewer` subagent review the diff against the card's base branch.
    Fix real findings and rerun the tests. Stop after two review rounds and report what remains.
-6. Run `python3 -I "${CLAUDE_PLUGIN_ROOT}/hooks/factory.py" complete` alone. It marks the spec Complete only when
-   every other card already has a PR. If it changes `spec.md`, add and commit that file on this branch. Never ask
-   about it, and never edit the Status line yourself.
+6. Run `python3 -I "${CLAUDE_PLUGIN_ROOT}/hooks/factory.py" archive` alone. It archives the change, updating the
+   main specs, only when every task is done on this branch, which is normally the last card. If it archives, stage
+   and commit exactly the paths it prints. Never ask about it, and never archive any other way.
    Then push and open a PR with `gh pr create`, titled `<KEY>: <summary>`, with the base set to the card branch used in step 3, or else
    the default branch (never the local `spec/` branch; its commits ride along in the PR).
    Never merge. Run the push and the PR command each on its own, as

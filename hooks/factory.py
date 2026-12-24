@@ -1,10 +1,10 @@
 """The factory's deterministic parts, shared by the skills and the status pane.
-Only `approve` and `complete` write, and only the Status line of spec.md.
 
-    factory.py stage   every feature, where it stands, and its cards, as JSON
+    factory.py stage     every feature, where it stands, and its cards, as JSON
     factory.py lint      what is wrong with each feature's files; exit status 1 if anything
-    factory.py approve   Draft -> Approved, once clarify is behind the current feature
-    factory.py complete  -> Complete, on the branch of the last card to get a pull request
+    factory.py archive   archive this worktree's change, once every task in it is done; the only one that writes
+
+A feature is an OpenSpec change. In a worktree at .claude/worktrees/<name> it is the change called <name>.
 """
 import json
 import pathlib
@@ -13,8 +13,8 @@ import subprocess
 import sys
 
 KEY = r"[A-Z][A-Z0-9]*-\d+"
-TASK = re.compile(r"^\s*- \[([ xX])\]\s*(T\d+)?", re.M)
-STATUS = re.compile(r"^(\*\*Status\*\*:[ \t]*)([^\r\n]*)", re.M)
+TASK = re.compile(r"^\s*[-*] \[([^\]\n]*)\]\s*(\d+(?:\.\d+)+)?", re.M)
+EPIC = re.compile(rf"^\W*Epic:\W*({KEY})", re.M)
 
 
 def read(path):
@@ -32,23 +32,16 @@ def load_json(path):
     return value if isinstance(value, dict) else {}
 
 
-def feature_dir(root):
-    """The folder Spec Kit points at, or else the last one under specs/."""
-    pointed = load_json(root / ".specify" / "feature.json").get("feature_directory")
-    if isinstance(pointed, str) and pointed:
-        return root / pointed
-    found = sorted(d for d in (root / "specs").glob("*") if d.is_dir())
-    return found[-1] if found else None
+def is_done(box):
+    return box.strip().lower() == "x"
 
 
-def phases(tasks):
-    """Each `## ` section of tasks.md that holds tasks, or is headed as a phase."""
+def groups(tasks):
+    """Each `## ` section of tasks.md that holds tasks, or is numbered like a task group."""
     for section in re.split(r"^(?=## )", tasks, flags=re.M):
         heading = section.split("\n", 1)[0]
-        if not heading.startswith("## "):
-            continue
         boxes = TASK.findall(section)
-        if not boxes and not heading.startswith("## Phase"):
+        if not heading.startswith("## ") or not (boxes or re.match(r"## \d+\.", heading)):
             continue
         key = re.search(rf"^\s*Jira:\s*({KEY})", section, re.M)
         depends = re.search(r"^[ \t]*Depends:[ \t]*(.*)$", section, re.M)
@@ -56,31 +49,22 @@ def phases(tasks):
             text = depends[1].strip()
             depends = [] if text.lower() == "none" else [k.strip() for k in text.split(",") if k.strip()]
         yield {
-            "phase": heading[3:].strip(),
+            "group": heading[3:].strip(),
             "key": key[1] if key else "",
             "depends": depends,
-            "done": sum(mark != " " for mark, _ in boxes),
+            "done": sum(is_done(box) for box, _ in boxes),
             "total": len(boxes),
             "ids": [i for _, i in boxes if i],
         }
 
 
 def stage(folder, found):
-    done = load_json(folder / "factory.json").get("done")
-    done = done if isinstance(done, list) else []
-    if not (folder / "plan.md").is_file():
-        return "plan" if "clarify" in done else "clarify"
-    if not (folder / "tasks.md").is_file():
-        return "tasks"
-    if "analyze" not in done:
-        return "analyze"
-    with_tasks = [p for p in found if p["total"]]
-    return "build" if with_tasks and all(p["key"] for p in with_tasks) else "cards"
-
-
-def status_of(spec):
-    found = STATUS.search(spec)
-    return found[2].strip() if found else ""
+    has_specs = any((folder / "specs").glob("**/*.md"))
+    skips_specs = re.search(r"^skip_specs:\s*true\b", read(folder / ".openspec.yaml") or "", re.M)
+    if not (folder / "proposal.md").is_file() or not (has_specs or skips_specs) or not (folder / "tasks.md").is_file():
+        return "propose"
+    with_tasks = [g for g in found if g["total"]]
+    return "build" if with_tasks and all(g["key"] for g in with_tasks) else "cards"
 
 
 def cycle(graph):
@@ -102,34 +86,30 @@ def cycle(graph):
     return next(filter(None, (walk(k, []) for k in graph)), None)
 
 
-def lint(spec, found, at, project):
-    """(file, problem) pairs that are wrong for a feature at this stage."""
-    epic = re.search(rf"^\W*Epic:\W*({KEY})", spec, re.M)
-    if not epic:
-        yield "spec.md", "no `Epic: KEY-123` line"
-    if at != "clarify" and "[NEEDS CLARIFICATION" in spec:
-        yield "spec.md", "unresolved [NEEDS CLARIFICATION] marker"
-    finished = bool(found) and all(p["done"] == p["total"] for p in found)
-    if at != "clarify" and status_of(spec) == "Draft" and not finished:
-        yield "spec.md", "still Draft after clarify (run `factory.py approve`)"
+def lint(proposal, tasks, found, project):
+    """(file, problem) pairs for what OpenSpec's own validation does not cover."""
+    if not EPIC.search(proposal):
+        yield "proposal.md", "no `Epic: KEY-123` line"
+    if TASK.search(re.split(r"^## ", tasks, maxsplit=1, flags=re.M)[0]):
+        yield "tasks.md", "tasks outside any `## ` group, so no card would include them"
 
     seen = set()
-    for phase in found:
-        if not phase["total"]:
-            yield "tasks.md", f"phase has no tasks: {phase['phase']}"
-        for task in phase["ids"]:
+    for group in found:
+        if not group["total"]:
+            yield "tasks.md", f"group has no tasks: {group['group']}"
+        for task in group["ids"]:
             if task in seen:
                 yield "tasks.md", f"task ID used twice: {task}"
             seen.add(task)
 
-    carded = [p for p in found if p["key"]]
-    keys = [p["key"] for p in carded]
+    carded = [g for g in found if g["key"]]
+    keys = [g["key"] for g in carded]
     for key in sorted({k for k in keys if keys.count(k) > 1}):
-        yield "tasks.md", f"card key on more than one phase: {key}"
+        yield "tasks.md", f"card key on more than one group: {key}"
     for card in carded:
         if project and card["key"].rsplit("-", 1)[0] != project:
             yield "tasks.md", f"{card['key']} is not in Jira project {project}"
-        # A finished phase no longer needs placing in the order.
+        # A finished group no longer needs placing in the order.
         if card["depends"] is None and card["done"] < card["total"]:
             yield "tasks.md", f"{card['key']} has no `Depends:` line (card keys, or `none`)"
         for other in card["depends"] or []:
@@ -140,80 +120,93 @@ def lint(spec, found, at, project):
         yield "tasks.md", "dependency cycle: " + " -> ".join(loop)
 
 
-def feature(base, root, project):
-    folder = feature_dir(root)
-    spec = read(folder / "spec.md") if folder else None
-    if spec is None:
-        return None
-    found = list(phases(read(folder / "tasks.md") or ""))
-    at = stage(folder, found)
-    epic = re.search(rf"^\W*Epic:\W*({KEY})", spec, re.M)
-    where = folder.relative_to(base).as_posix() if folder.is_relative_to(base) else str(folder)
-    return {
-        "feature": folder.name,
-        "worktree": "" if root == base else root.relative_to(base).as_posix(),
-        "epic": epic[1] if epic else "",
-        "stage": at,
-        "status": status_of(spec),
-        "cards": [{k: p[k] for k in ("key", "phase", "depends", "done", "total")} for p in found if p["key"]],
-        "problems": [f"{where}/{name}: {text}" for name, text in lint(spec, found, at, project)],
-    }
+def changes(root):
+    """(name, folder, archived) for the worktree's own change, or for every active one outside a worktree."""
+    home = root / "openspec" / "changes"
+    if root.parent.name == "worktrees" and root.parent.parent.name == ".claude":
+        if (home / root.name).is_dir():
+            return [(root.name, home / root.name, False)]
+        old = sorted(d for d in (home / "archive").glob("*") if re.fullmatch(rf"\d{{4}}-\d\d-\d\d-{re.escape(root.name)}", d.name))
+        return [(root.name, old[-1], True)] if old else []
+    return [(d.name, d, False) for d in sorted(home.glob("*")) if d.is_dir() and d.name != "archive"]
+
+
+def features_in(base, root, project):
+    for name, folder, archived in changes(root):
+        proposal, tasks = read(folder / "proposal.md") or "", read(folder / "tasks.md") or ""
+        found = list(groups(tasks))
+        epic = EPIC.search(proposal)
+        where = folder.relative_to(base).as_posix()
+        yield {
+            "feature": name,
+            "worktree": "" if root == base else root.relative_to(base).as_posix(),
+            "epic": epic[1] if epic else "",
+            "stage": stage(folder, found),
+            "archived": archived,
+            "cards": [{k: g[k] for k in ("key", "group", "depends", "done", "total")} for g in found if g["key"]],
+            "problems": [f"{where}/{file}: {text}" for file, text in lint(proposal, tasks, found, project)],
+        }
 
 
 def factory_root(cwd):
     return next((d for d in (cwd, *cwd.parents) if (d / ".factory.json").is_file()), None)
 
 
-def output(root, *argv):
-    """A command's stdout, or None if it could not be run or failed."""
+def run(root, *argv):
+    """(exit status, stdout) of a command; the status is None if it could not be run."""
     try:
-        ran = subprocess.run(argv, cwd=root, text=True, capture_output=True, timeout=60)
+        ran = subprocess.run(argv, cwd=root, text=True, capture_output=True, timeout=120, stdin=subprocess.DEVNULL)
     except (OSError, subprocess.TimeoutExpired):
-        return None
-    return ran.stdout if ran.returncode == 0 else None
+        return None, ""
+    return ran.returncode, ran.stdout
 
 
-def not_last_card(root, keys):
-    """Why this branch is not the last card to get a pull request, or None if it is."""
-    branch = (output(root, "git", "branch", "--show-current") or "").strip()
-    mine = [k for k in keys if branch.startswith(f"{k}-")]
-    if not mine:
-        return "not on a card branch"
-    listed = output(root, "gh", "pr", "list", "--state", "all", "--limit", "100", "--json", "headRefName,state")
-    if listed is None:
-        return "could not list pull requests"
-    heads = [p["headRefName"] for p in json.loads(listed) if p["state"] in ("OPEN", "MERGED")]
-    waiting = [k for k in keys if k not in mine and not any(h.startswith(f"{k}-") for h in heads)]
-    return f"cards without a pull request: {', '.join(waiting)}" if waiting else None
-
-
-def set_status(root, command):
-    """Moves the current feature's spec on. Doing nothing is normal, so it says why and succeeds."""
-    folder = feature_dir(root)
-    path = folder / "spec.md" if folder else None
+def validate(root, name):
+    """Problems OpenSpec itself finds in an active change."""
+    code, out = run(root, "openspec", "validate", name, "--type", "change", "--json", "--no-interactive")
+    if code is None:
+        return ["could not run `openspec`; is it installed?"]
     try:
-        spec = path.read_bytes().decode("utf-8") if path else None
-    except (OSError, UnicodeDecodeError):
-        spec = None
-    if spec is None or not STATUS.search(spec):
-        print("No spec with a `**Status**:` line here. Nothing changed.")
-        return
-    now = status_of(spec)
-    found = list(phases(read(folder / "tasks.md") or ""))
-    new, why = "Approved", None
-    if command == "approve":
-        if now != "Draft":
-            why = f"status is {now}"
-        elif stage(folder, found) == "clarify":
-            why = "clarify is not done"
-    else:
-        new = "Complete"
-        why = "status is Complete" if now == new else not_last_card(root, [p["key"] for p in found if p["key"]])
+        issues = [i for item in json.loads(out)["items"] for i in item["issues"] if i.get("level") == "ERROR"]
+    except (ValueError, KeyError, TypeError, AttributeError):
+        return [f"{name}: `openspec validate` gave no usable result"]
+    found = [f"{name}: {i.get('path', '')}: {i.get('message', '')}" for i in issues]
+    return found or ([f"{name}: `openspec validate` failed"] if code else [])
+
+
+def archive(root):
+    """Archives the change when its work is finished here. Not being ready is normal, so it says why and succeeds."""
+    found = list(features_in(root, root, None))
+    if len(found) != 1:
+        print("Run this inside the feature's worktree.", file=sys.stderr)
+        return 2
+    (feature,) = found
+    name = feature["feature"]
+    branch = run(root, "git", "branch", "--show-current")[1].strip()
+    # OpenSpec archives unfinished changes too when told not to ask, so the check is here.
+    tasks = list(groups(read(root / "openspec" / "changes" / name / "tasks.md") or ""))
+    why = None
+    if feature["archived"]:
+        why = "it already is"
+    elif feature["stage"] != "build":
+        why = f"it is still at {feature['stage']}"
+    elif any(g["done"] < g["total"] for g in tasks):
+        why = "tasks are unfinished on this branch"
+    elif not any(k and branch.startswith(f"{k}-") for k in [feature["epic"], *(c["key"] for c in feature["cards"])]):
+        why = "this is not a card or Epic branch"
     if why:
-        print(f"Status left as {now}: {why}.")
-        return
-    path.write_bytes(STATUS.sub(lambda m: m[1] + new, spec, count=1).encode("utf-8"))
-    print(f"{path}: {now} -> {new}")
+        print(f"Not archiving {name}: {why}.")
+        return 0
+    code, out = run(root, "openspec", "archive", name, "--yes", "--json")
+    try:
+        result = json.loads(out)["archive"]
+        done = result["archivedAs"]
+    except (ValueError, KeyError, TypeError):
+        print(f"`openspec archive` failed ({code}):\n{out}", file=sys.stderr)
+        return 1
+    print(f"Archived {name}. Stage and commit exactly these:\n"
+          f"openspec/changes/{name} openspec/changes/archive/{done}{' openspec/specs' if result.get('specsUpdated') else ''}")
+    return 0
 
 
 def features(cwd):
@@ -223,29 +216,28 @@ def features(cwd):
         return None
     project = load_json(base / ".factory.json").get("jiraProject")
     trees = sorted(d for d in (base / ".claude" / "worktrees").glob("*") if d.is_dir())
-    return [f for f in (feature(base, root, project) for root in trees or [base]) if f]
+    return [f for root in trees or [base] for f in features_in(base, root, project)]
 
 
 def main(argv):
-    if len(argv) != 1 or argv[0] not in ("stage", "lint", "approve", "complete"):
-        print("usage: factory.py stage|lint|approve|complete", file=sys.stderr)
+    if len(argv) != 1 or argv[0] not in ("stage", "lint", "archive"):
+        print("usage: factory.py stage|lint|archive", file=sys.stderr)
         return 2
     cwd = pathlib.Path.cwd().resolve()
-    found = features(cwd)
-    if found is None:
+    base = factory_root(cwd)
+    if base is None:
         print("No .factory.json here. Run /factory:setup.", file=sys.stderr)
         return 2
-    if argv[0] in ("approve", "complete"):
-        root = factory_root(cwd)
-        if any((root / ".claude" / "worktrees").glob("*/")):
-            print("Run this inside the feature's worktree.", file=sys.stderr)
-            return 2
-        set_status(root, argv[0])
-        return 0
+    if argv == ["archive"]:
+        return archive(base)
+    found = features(cwd)
     if argv == ["stage"]:
         print(json.dumps({"features": found}, indent=2))
         return 0
     problems = [p for f in found for p in f["problems"]]
+    for f in found:
+        if not f["archived"] and f["stage"] != "propose":
+            problems += validate(base / f["worktree"], f["feature"])
     print("\n".join(problems) or "No problems.")
     return 1 if problems else 0
 

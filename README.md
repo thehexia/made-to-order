@@ -1,6 +1,6 @@
 # factory
 
-A Claude Code plugin that runs a software factory on top of Spec Kit: Jira cards from `tasks.md`,
+A Claude Code plugin that runs a software factory on top of [OpenSpec](https://github.com/Fission-AI/OpenSpec): Jira cards from `tasks.md`,
 then one reviewed pull request per card.
 
 ## Install
@@ -8,39 +8,49 @@ then one reviewed pull request per card.
     claude plugin marketplace add thehexia/claudeflow
     claude plugin install factory@claudeflow
 
-Needs `gh` (logged in), the Atlassian connector, `python3`, and `specify` or `uvx`.
+Needs `gh` (logged in), the Atlassian connector, `python3`, and `openspec`
+(`npm install -g @fission-ai/openspec`; tried with 1.9.0 and 2.4.2).
 
 ## Use, in any repository
 
 1. `/factory:setup <JIRA_KEY>`
-2. `/factory:feature <feature or EPIC-KEY>` creates or adopts the Epic and writes the spec
-3. `/factory:next`, once per stage: clarify, plan, tasks, analyze, cards
+2. `/factory:feature <feature or EPIC-KEY>` creates or adopts the Epic and proposes the change: proposal, specs,
+   design and tasks in one step
+3. `/factory:next` creates the cards, one per task group
 4. `/factory:build` for one card, or `/factory:build all` for every remaining card without stopping between
 
-Each feature gets its own worktree under `.claude/worktrees/`, and its cards are built there.
+Each feature gets its own worktree under `.claude/worktrees/`, named after its OpenSpec change, and its cards are built there.
 Remove it with `git worktree remove` once the feature is merged.
 
-Each stage stops for you to accept, revise or pause. The `/speckit-*` commands still work on their own.
+Each stage stops for you to accept, revise or pause. The `openspec-*` skills still work on their own.
 
 ## Stage and lint
 
 `hooks/factory.py` decides what the skills used to work out from the files, so they and the pane agree.
-`factory.py stage` prints each feature's stage and cards as JSON. `factory.py lint` reports a missing Epic,
-leftover `[NEEDS CLARIFICATION]` markers, repeated task IDs, empty phases, and card keys or `Depends:` lines
-that are missing, unknown or circular (finished phases need no `Depends:`). It runs only inside Claude Code here; nothing runs it in CI.
+`factory.py stage` prints each feature's stage and cards as JSON. `factory.py lint` runs `openspec validate` and
+also reports a missing Epic, repeated task IDs, empty groups, tasks outside a group, and card keys or `Depends:`
+lines that are missing, unknown or circular (finished groups need no `Depends:`). Nothing runs it in CI.
 
-Each card records what it depends on under its phase in `tasks.md`, as `Depends: KEY-123` or `Depends: none`.
-Test it with `python3 hooks/test_factory.py`.
+Each card records what it depends on under its group in `tasks.md`, as `Depends: KEY-123` or `Depends: none`.
+Test it with `python3 hooks/test_factory.py`, and the migration script with `python3 hooks/test_convert_tasks.py`.
 
-## Spec status
+## Archiving
 
-Spec Kit writes `**Status**: Draft` and never changes it. The factory does, without asking:
+A finished change is archived: OpenSpec merges its requirements into `openspec/specs/` and moves it to
+`openspec/changes/archive/`. The factory does this without asking, in the pull request of the card that finishes the
+last task, so the main specs change when that PR merges. If cards were built side by side, no branch has all the
+work, so `/factory:sync` opens a small `<EPIC>-archive` PR once they are merged.
+`openspec archive --yes` would archive unfinished changes too; `factory.py archive` refuses to.
 
-- **Approved** once clarify is accepted (`factory.py approve`).
-- **Complete** in the pull request of the last card (`factory.py complete`), so it reaches the default branch
-  when that PR merges. If an earlier card's PR is still open then, the spec can read Complete before it merges.
+## Moving from Spec Kit
 
-Features whose cards were all built before this keep their old status.
+Versions before 1.0.0 used Spec Kit, and this one does not read `specs/` or `.specify/`. For each repository:
+
+1. Before updating, run `/factory:sync` so merged cards reach Done, and merge or close open card PRs.
+2. Update, then run `/factory:setup` to add OpenSpec.
+3. Run `/factory:migrate` once. Finished features become archived changes, with their requirements in
+   `openspec/specs/`, on a `spec/openspec-migration` branch for you to review. Unfinished ones become active changes
+   in their own worktrees and keep their cards. It asks before deleting the old files.
 
 ## Status pane
 
@@ -53,7 +63,7 @@ next command (`next`, `build`, `sync`, `feature`); the skills and gates work wit
 
 In repositories with a `.factory.json`, `hooks/gate.py`:
 
-- **Runs without asking:** `factory.py`, reading (`status`, `diff`, `log`, `show`), `add` by file name, `commit -m`,
+- **Runs without asking:** `factory.py`, `openspec` except `init` and `archive`, reading (`status`, `diff`, `log`, `show`), `git fetch origin`, `add` by file name, `commit -m`,
   switching to `spec/` and `KEY-123-` branches, adding a feature worktree, pushing a `KEY-123-` branch,
   and `gh pr create` to this repository.
 - **Asks:** other pushes and PRs, commands that discard work, and Atlassian writes.

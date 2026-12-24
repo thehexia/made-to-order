@@ -11,9 +11,10 @@ GATE = str(pathlib.Path(__file__).with_name("gate.py"))
 CASES = {
     "allow": [
         "git status -sb", "git diff --stat main...HEAD", "git log --oneline -5",
-        "git add specs/001-x/spec.md .factory.json", "git commit -m 'spec(x): plan' -m 'Co-Authored-By: C <a@b.c>'",
+        "git add openspec/changes/x/proposal.md .factory.json", "git commit -m 'spec(x): plan' -m 'Co-Authored-By: C <a@b.c>'",
         "git switch -c NZRO-2-login spec/login", "git worktree add .claude/worktrees/login -b spec/login main",
-        "git push -u origin NZRO-2-login", "gh auth status",
+        "git push -u origin NZRO-2-login", "gh auth status", "git fetch origin", "openspec new change login",
+        'openspec instructions tasks --change "login" --json', "openspec validate login --json",
         'gh pr create --title "NZRO-2: login (form)" --base main --body-file /tmp/body.md',
     ],
     # Falls through to the normal permission rules.
@@ -23,6 +24,7 @@ CASES = {
         "git -C /other status", "git config alias.st '!sh'", "git commit --no-verify -m x", "git commit --amend -m x",
         "git add .", "git add -A", "git add -f .env", "git add .env", "git checkout -- .", "git remote set-url origin x",
         "git diff {--output=x,y}", "gh auth status -t", "gh api repos/a/b", "ls",
+        "openspec archive login -y", "openspec init", "openspec list --store x", "git fetch /other",
     ],
     "ask": [
         "git push origin main", "git push --force origin NZRO-2-x", "git push -u origin NZRO-2-x:main",
@@ -53,7 +55,7 @@ class Gate(unittest.TestCase):
         script = pathlib.Path(GATE).with_name("factory.py")
         with tempfile.TemporaryDirectory() as repo:
             pathlib.Path(repo, ".factory.json").write_text("{}")
-            for verb in ("stage", "lint", "approve", "complete"):
+            for verb in ("stage", "lint", "archive"):
                 self.assertEqual(self.decide(f'python3 -I "{script}" {verb}', repo), "allow")
             for command in (f'python3 "{script}" stage', f'python3 -I "{script}" other',
                             "python3 -I hooks/factory.py stage", f'python3 -I "{script}" lint x'):

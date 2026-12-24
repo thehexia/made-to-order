@@ -1,18 +1,19 @@
 ---
 name: cards
-description: Turn the current Spec Kit feature's tasks.md into Jira cards, one per phase or user story. Use after tasks are generated and analyzed.
+description: Turn the current OpenSpec change's tasks.md into Jira cards, one per task group. Use after the proposal is accepted.
 ---
 
 1. Read `.factory.json` for `jiraProject`. If it is missing, ask the user to run `/factory:setup`.
-2. Read the current feature's `spec.md`, `plan.md` and `tasks.md` under `specs/`. If there is no `tasks.md`, stop and say so.
-3. Draft one card per phase that has tasks, not per task. Each has: summary, its task IDs,
-   acceptance criteria taken from the spec, and the cards it depends on.
-4. Skip any phase that already has a card key recorded in `tasks.md`, so reruns do not duplicate. If such a
-   phase has no `Depends:` line, propose one and include it in the list for approval.
+2. Read `proposal.md`, `specs/`, `design.md` (if there is one) and `tasks.md` in `openspec/changes/<name>/`, where
+   `<name>` is the worktree's folder name. If there is no `tasks.md`, stop and say so.
+3. Draft one card per `##` group that has tasks, not per task. Each has: summary, its task IDs,
+   acceptance criteria taken from the scenarios in `specs/`, and the cards it depends on.
+4. Skip any group that already has a card key recorded in `tasks.md`, so reruns do not duplicate. If such a
+   group has no `Depends:` line, propose one and include it in the list for approval.
 5. Show the drafted list and wait for the user's approval.
-6. Create the cards as Stories with the Atlassian tools, with the `Epic:` key from `spec.md` as their parent.
-   If `spec.md` has no Epic key, ask for one or create the Epic first, with approval. If those tools are unavailable, say so; never invent keys.
-7. Create them in dependency order. Right after each card is created, record it under its phase heading in
+6. Create the cards as Stories with the Atlassian tools, with the `Epic:` key from `proposal.md` as their parent.
+   If there is no Epic key, ask for one or create the Epic first, with approval. If those tools are unavailable, say so; never invent keys.
+7. Create them in dependency order. Right after each card is created, record it under its group heading in
    `tasks.md`, as two lines:
 
        Jira: KEY-123
