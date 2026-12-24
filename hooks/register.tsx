@@ -107,7 +107,7 @@ export const register: Register = on => {
 
     return (
       <Box flexDirection="column">
-        <Text bold>{now.feature || 'No feature yet: /factory:next'}</Text>
+        <Text bold>{now.feature || 'No feature yet: /factory:feature'}</Text>
         {now.feature !== '' && (
           <Text>
             {now.epic || 'no Epic'} · {now.stage}

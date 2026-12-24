@@ -22,5 +22,5 @@ Set up the factory in the current repository. Requested Jira project key: $ARGUM
 3. Check `gh auth status` and `git remote -v`, and report anything missing.
 4. Commit what this setup created (`.factory.json`, `.specify/`, `.claude/skills/speckit-*`), those files only,
    without pushing. Feature worktrees only see committed files.
-5. Tell the user the next step: `/factory:next <feature or EPIC-KEY>`, then `/factory:next` for each
+5. Tell the user the next step: `/factory:feature <feature or EPIC-KEY>`, then `/factory:next` for each
    following stage, and `/factory:build` once the cards exist.
