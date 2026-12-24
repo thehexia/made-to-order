@@ -5,7 +5,7 @@ then one reviewed pull request per card.
 
 ## Install
 
-    claude plugin marketplace add /path/to/claudeflow
+    claude plugin marketplace add thehexia/claudeflow
     claude plugin install factory@claudeflow
 
 Needs `gh` (logged in), the Atlassian connector, `python3`, and `specify` or `uvx`.
