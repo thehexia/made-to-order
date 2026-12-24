@@ -89,8 +89,9 @@ Create the cards interactively first. Then, for one card per run:
 
     FACTORY_UNATTENDED=1 claude -p "/factory:build" \
       --permission-mode acceptEdits \
-      --allowedTools "Bash(git:*)" "Bash(gh pr create:*)"
+      --allowedTools "Skill" "Bash(git:*)" "Bash(gh pr create:*)"
 
 With `FACTORY_UNATTENDED=1`, pushes and PRs outside the expected forms are blocked outright.
-Merging and other Atlassian writes stay blocked; card status moves are allowed. Add `--allowedTools`
-entries for your test commands.
+Merging and other Atlassian writes stay blocked; card status moves are allowed. `Skill` lets the build
+run the OpenSpec and factory skills it depends on; without it the run stops. Add `--allowedTools` entries for your
+test commands.
