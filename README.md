@@ -53,16 +53,17 @@ your default branch, so the checks can run without asking. If you use both tools
 | | Claude Code | Codex |
 |---|---|---|
 | Commands | `/factory:next` | `$factory:next` |
-| Creating an Epic or cards | asks you to allow each one | reply exactly `approve jira` to the list it shows |
+| Creating an Epic or cards | reply `approve jira`, then allow each one | reply exactly `approve jira` to the list it shows |
 | Anything else the gate would ask about | asks you | blocked; run it yourself |
 | Status pane | yes | no |
 
-The rest of this page uses Claude Code's commands. [CODEX.md](CODEX.md) is what the skills tell Codex to read.
+Both use the same skills, which name no tool as a requirement. Only the plugin manifests and the way `hooks/gate.py` words its answers
+differ. The rest of this page uses Claude Code's commands.
 
 ## Use, in any repository
 
 1. `/factory:setup <JIRA_KEY>`
-2. `/factory:feature <feature or EPIC-KEY>` asks you up to five questions about what to build, creates or adopts
+2. `/factory:feature <feature or EPIC-KEY>` asks you about five questions, one at a time, about what to build, creates or adopts
    the Epic, and proposes the change: proposal, specs,
    design and tasks in one step
 3. `/factory:next` creates the cards, one per task group

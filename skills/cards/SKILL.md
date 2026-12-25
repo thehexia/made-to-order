@@ -3,7 +3,25 @@ name: cards
 description: Turn the current OpenSpec change's tasks.md into Jira cards, one per task group. Use after the proposal is accepted.
 ---
 
-In Codex, read `CODEX.md` first. It is in the plugin's folder, two above this file's.
+## Working rules
+
+- Run each `git`, `gh` or `openspec` command alone: no `cd`, `-C`, `&&`, pipes or `$(...)`. The gate approves only that shape.
+  Stage files by name, and give commit messages as `-m` arguments (one per paragraph, no newlines).
+- `${CLAUDE_PLUGIN_ROOT}` is this plugin's folder, two above this file's. Always write it as an absolute path, because the gate accepts no
+  variables. A placeholder where the user's input belongs stands for what they wrote after this skill's name.
+- To work in a feature's worktree, move the session into it if you have a tool for that, such as `EnterWorktree` (`path`). Otherwise
+  stay where you are, set the working directory of every command to the worktree, and edit its files by absolute path.
+- Ask the user one question at a time, and use each answer to choose the next: drop questions it settles, change those it
+  affects. Whenever an interactive question tool is available, whatever its name, use it, with one question per call. Only if there is
+  none, or it refuses, send one question per message, with lettered options, and end your turn. Put your recommended option first and say what each leads to. If the user
+  answers several at once or leaves it to you, go along with that.
+- `approve jira` is the exception: the user has to type it as a message of its own, because the gate does not see answers given in a
+  question tool. Ask for it in a message and end your turn. It lasts until the turn it starts ends.
+- If the gate refuses a command, do what its message says and do not look for a way around it. If a sandbox blocks a command these
+  steps call for, run the same command again with a request to run outside it.
+- Commands are written as `/factory:<name>`. When you tell the user to run one, write it the way this tool starts skills.
+
+## This skill
 
 1. Read `.factory.json` for `jiraProject`. If it is missing, ask the user to run `/factory:setup`.
 2. Read `proposal.md`, `specs/`, `design.md` (if there is one) and `tasks.md` in `openspec/changes/<name>/`, where
@@ -12,7 +30,7 @@ In Codex, read `CODEX.md` first. It is in the plugin's folder, two above this fi
    acceptance criteria taken from the scenarios in `specs/`, and the cards it depends on.
 4. Skip any group that already has a card key recorded in `tasks.md`, so reruns do not duplicate. If such a
    group has no `Depends:` line, propose one and include it in the list for approval.
-5. Show the drafted list and wait for the user's approval.
+5. Show the whole drafted list and ask the user to reply `approve jira`. Create the cards in the turn that reply starts.
 6. Create the cards as Stories with the Atlassian tools, with the `Epic:` key from `proposal.md` as their parent.
    If there is no Epic key, ask for one or create the Epic first, with approval. If those tools are unavailable, say so; never invent keys.
 7. Create them in dependency order. Right after each card is created, record it under its group heading in

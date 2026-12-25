@@ -4,12 +4,29 @@ description: One-time conversion of a repository's Spec Kit features (specs/, .s
 disable-model-invocation: true
 ---
 
-In Codex, read `CODEX.md` first. It is in the plugin's folder, two above this file's.
+## Working rules
+
+- Run each `git`, `gh` or `openspec` command alone: no `cd`, `-C`, `&&`, pipes or `$(...)`. The gate approves only that shape.
+  Stage files by name, and give commit messages as `-m` arguments (one per paragraph, no newlines).
+- `${CLAUDE_PLUGIN_ROOT}` is this plugin's folder, two above this file's. Always write it as an absolute path, because the gate accepts no
+  variables. A placeholder where the user's input belongs stands for what they wrote after this skill's name.
+- To work in a feature's worktree, move the session into it if you have a tool for that, such as `EnterWorktree` (`path`). Otherwise
+  stay where you are, set the working directory of every command to the worktree, and edit its files by absolute path.
+- Ask the user one question at a time, and use each answer to choose the next: drop questions it settles, change those it
+  affects. Whenever an interactive question tool is available, whatever its name, use it, with one question per call. Only if there is
+  none, or it refuses, send one question per message, with lettered options, and end your turn. Put your recommended option first and say what each leads to. If the user
+  answers several at once or leaves it to you, go along with that.
+- `approve jira` is the exception: the user has to type it as a message of its own, because the gate does not see answers given in a
+  question tool. Ask for it in a message and end your turn. It lasts until the turn it starts ends.
+- If the gate refuses a command, do what its message says and do not look for a way around it. If a sandbox blocks a command these
+  steps call for, run the same command again with a request to run outside it.
+- Commands are written as `/factory:<name>`. When you tell the user to run one, write it the way this tool starts skills.
+
+## This skill
 
 Convert this repository's Spec Kit features to OpenSpec. It runs once per repository. $ARGUMENTS
 
-Run each `git`, `gh` or `openspec` command alone: no `cd`, `-C`, `&&`, pipes or `$(...)`. Stage files by name, and
-give commit messages as `-m` arguments. Run it from the main checkout, not a feature worktree.
+Run it from the main checkout, not a feature worktree.
 
 ## Decide what to convert
 
