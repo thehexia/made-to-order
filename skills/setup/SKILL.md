@@ -13,10 +13,12 @@ argument-hint: "[JIRA_PROJECT_KEY]"
   variables. A placeholder where the user's input belongs stands for what they wrote after this skill's name.
 - To work in a feature's worktree, move the session into it if you have a tool for that, such as `EnterWorktree` (`path`). Otherwise
   stay where you are, set the working directory of every command to the worktree, and edit its files by absolute path.
-- Ask the user one question at a time, and use each answer to choose the next: drop questions it settles, change those it
-  affects. Whenever an interactive question tool is available, whatever its name, use it, with one question per call. Only if there is
-  none, or it refuses, send one question per message, with lettered options, and end your turn. Put your recommended option first and say what each leads to. If the user
-  answers several at once or leaves it to you, go along with that.
+- Ask the user one question at a time, and use each answer to choose the next: drop questions it settles, change those it affects.
+  Put your recommended option first and say what each leads to. If the user answers several at once or leaves it to you, go along with that.
+  - Prefer an interactive question tool that blocks until the user answers, with one question per call.
+  - If the tool is unavailable in the current mode, refuses the request, or returns without waiting for an answer, ask the
+    question as a normal chat message with lettered options and end the turn. Do the same for the questions after it.
+  - Never finish a turn with an unanswered interactive dialog, and never take a missing or empty answer as a choice.
 - `approve jira` is the exception: the user has to type it as a message of its own, because the gate does not see answers given in a
   question tool. Ask for it in a message and end your turn. It lasts until the turn it starts ends.
 - If the gate refuses a command, do what its message says and do not look for a way around it. If a sandbox blocks a command these
