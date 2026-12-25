@@ -45,15 +45,16 @@ It needs a GitHub remote. Start the tool in the repository and run the setup wit
 |---|---|
 | `/factory:setup NZRO` | `$factory:setup NZRO` |
 
-It adds OpenSpec, writes `.factory.json`, proposes the [checks](#checks) each card must pass, and commits them. Push that commit to
-your default branch, so the checks can run without asking. If you use both tools in one repository, tell it so and it sets up OpenSpec for both.
+It adds OpenSpec, writes `.factory.json`, asks whether Jira issues need [your approval](#creating-cards-without-approval),
+proposes the [checks](#checks) each card must pass, and commits them. Push that commit to
+your default branch, so those settings take effect. If you use both tools in one repository, tell it so and it sets up OpenSpec for both.
 
 ### What differs in Codex
 
 | | Claude Code | Codex |
 |---|---|---|
 | Commands | `/factory:next` | `$factory:next` |
-| Creating an Epic or cards | reply `approve jira`, then allow each one | reply exactly `approve jira` to the list it shows |
+| Creating an Epic or cards, unless [turned off](#creating-cards-without-approval) | reply `approve jira`, then allow each one | reply exactly `approve jira` to the list it shows |
 | Anything else the gate would ask about | asks you | blocked; run it yourself |
 | Status pane | yes | no |
 
@@ -72,7 +73,7 @@ differ. The rest of this page uses Claude Code's commands.
 Each feature gets its own worktree under `.claude/worktrees/`, named after its OpenSpec change, and its cards are built there.
 Remove it with `git worktree remove` once the feature is merged.
 
-Each stage stops for you to accept, revise or pause. The `openspec-*` skills still work on their own.
+Each stage stops for you to accept, revise or pause, except the cards when they [need no approval](#creating-cards-without-approval). The `openspec-*` skills still work on their own.
 
 ## Stage and lint
 
@@ -135,7 +136,8 @@ In repositories with a `.factory.json`, `hooks/gate.py`:
 - **Runs without asking:** `factory.py`, `openspec` except `init` and `archive`, reading (`status`, `diff`, `log`, `show`), `git fetch origin`, `add` by file name, `commit -m`,
   switching to `spec/` and `KEY-123-` branches, adding a feature worktree, pushing a `KEY-123-` branch,
   and `gh pr create` to this repository.
-- **Asks:** other pushes and PRs, pushing a card that changes the `verify` list, commands that discard work, and Atlassian writes.
+- **Asks:** other pushes and PRs, pushing a card that changes the `verify` list, commands that discard work, and Atlassian writes
+  (creating issues can be [turned off](#creating-cards-without-approval)).
 - **Blocks:** `gh pr merge`, and a card's push or PR until its [checks](#checks) have passed.
 - **Leaves to your permission rules:** everything else, including any chained or substituted command.
 
@@ -148,6 +150,18 @@ It reads command text, and allowed commits still run the repository's git hooks,
 against mistakes, not a security boundary. Protect your default branch on GitHub.
 Test it with `python3 hooks/test_gate.py`.
 
+## Creating cards without approval
+
+By default you approve every Epic and card before it is created. To have them created straight away, set this in `.factory.json`:
+
+    "jiraApproval": false
+
+`/factory:next` then creates the cards, records their keys in `tasks.md`, commits that and lists them. It works the same in both tools.
+It covers only new issues in this repository's `jiraProject`; other Atlassian writes still ask.
+
+Like the checks, it counts only once it is on GitHub's default branch, as last fetched, so an agent cannot switch off its own
+approval. A feature worktree created before the change keeps asking until it has the setting too.
+
 ## Cards on the board
 
 `build` moves a card to In Progress when it starts and to QA when its PR opens. `/factory:sync` moves merged
@@ -156,13 +170,14 @@ cards to Done, and `build` runs it first. For other column names, set them in `.
 
 ## Unattended runs
 
-Create the cards interactively first. Then, for one card per run:
+Create the cards first. Then, for one card per run:
 
     FACTORY_UNATTENDED=1 claude -p "/factory:build" \
       --permission-mode acceptEdits \
       --allowedTools "Skill" "Bash(git:*)" "Bash(gh pr create:*)"
 
 With `FACTORY_UNATTENDED=1`, pushes and PRs outside the expected forms are blocked outright.
-Merging and other Atlassian writes stay blocked; card status moves are allowed. `Skill` lets the build
+Merging and other Atlassian writes stay blocked; card status moves are allowed, and so is creating issues if it
+[needs no approval](#creating-cards-without-approval). `Skill` lets the build
 run the OpenSpec and factory skills it depends on; without it the run stops. The `verify`
 list needs no entry once it is on GitHub's default branch; add entries for any other command the build needs.

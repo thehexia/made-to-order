@@ -1,6 +1,6 @@
 {
   "name": "factory",
-  "version": "1.4.1",
+  "version": "1.5.0",
   "description": "A software factory on OpenSpec: Jira cards from tasks, one reviewed PR per card, with approvals enforced by hooks.",
   "license": "UNLICENSED",
   "types": "./types/index.d.ts"

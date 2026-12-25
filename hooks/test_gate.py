@@ -98,6 +98,46 @@ class Gate(unittest.TestCase):
                             create("", session=""), create("2", tool="executeWrite"), create("2", tool="executeDestructive")):
                 self.assertEqual(refused, "deny")
 
+    def test_creating_issues_without_approval(self):
+        with tempfile.TemporaryDirectory() as repo:
+            def git(*args):
+                subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.com", *args], cwd=repo, check=True,
+                               capture_output=True, env={**os.environ, "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_SYSTEM": os.devnull})
+
+            def save(**settings):
+                pathlib.Path(repo, ".factory.json").write_text(json.dumps({"jiraProject": "NZRO", **settings}))
+
+            def merge():
+                git("add", ".factory.json")
+                git("commit", "-m", "x")
+                git("update-ref", "refs/remotes/origin/main", "HEAD")
+
+            def create(project="NZRO", tool="createJiraIssue", vendor=(), hook="PreToolUse"):
+                event = {"hook_event_name": hook, "cwd": repo, "tool_name": f"mcp__atlassian__{tool}", "tool_input": {"projectKey": project}}
+                out = subprocess.run([sys.executable, "-I", GATE, *vendor], input=json.dumps(event), text=True,
+                                     capture_output=True, check=True).stdout
+                said = json.loads(out)["hookSpecificOutput"] if out else {}
+                return said.get("permissionDecision", said.get("decision", {}).get("behavior"))
+
+            codex = {"vendor": ["codex"]}
+            save(jiraApproval=False)
+            self.assertEqual([create(), create(**codex)], ["ask", "deny"])  # not a git repository
+            git("init", "-b", "main")
+            self.assertEqual([create(), create(**codex)], ["ask", "deny"])  # nobody has merged it
+            save()
+            merge()
+            save(jiraApproval=False)
+            self.assertEqual([create(), create(**codex)], ["ask", "deny"])  # only edited here
+            merge()
+            self.assertEqual([create(), create(**codex), create(**codex, hook="PermissionRequest")], ["allow", None, "allow"])
+            self.assertEqual([create("YUGI"), create("YUGI", **codex)], ["ask", "deny"])
+            self.assertEqual([create(tool=t) for t in ("executeWrite", "executeDestructive")], ["ask", "ask"])
+            save(jiraApproval=False, jiraProject="YUGI")
+            self.assertEqual(create("YUGI"), "ask")  # the project is the merged one too
+            for value in (True, None, 0, "false"):
+                save(jiraApproval=value)
+                self.assertEqual(create(), "ask")
+
     def test_codex_packaging(self):
         root = pathlib.Path(GATE).parents[1]
         claude, codex = (json.loads((root / d / "plugin.json").read_text()) for d in (".claude-plugin", ".codex-plugin"))

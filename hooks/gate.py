@@ -168,13 +168,17 @@ def checks(text):
         return None
 
 
+def default_branch(root):
+    """GitHub's default branch as last fetched, which only a person can change, or None."""
+    refs = ("refs/remotes/origin/HEAD", "refs/remotes/origin/main", "refs/remotes/origin/master")
+    return next((ref for ref in refs if git(root, "rev-parse", "--verify", "--quiet", ref)), None)
+
+
 def agreed_checks(root, commit):
-    """The checks as they were where `commit` left GitHub's default branch, which only a person can change."""
-    for ref in ("refs/remotes/origin/HEAD", "refs/remotes/origin/main", "refs/remotes/origin/master"):
-        if git(root, "rev-parse", "--verify", "--quiet", ref):
-            base = git(root, "merge-base", commit, ref)
-            return checks(git(root, "show", f"{base}:./.factory.json")) if base else None
-    return None
+    """The checks as they were where `commit` left GitHub's default branch."""
+    ref = default_branch(root)
+    base = git(root, "merge-base", commit, ref) if ref else None
+    return checks(git(root, "show", f"{base}:./.factory.json")) if base else None
 
 
 def held(config, argv):
@@ -230,6 +234,17 @@ def card_move(config, tool_input):
         return False
 
 
+def unasked_creation(config, tool_input):
+    """An issue in this repo's project, where both this checkout and GitHub's default branch turn approval off."""
+    try:
+        ref = default_branch(config.parent)
+        agreed = json.loads(git(config.parent, "show", f"{ref}:./.factory.json") or "") if ref else {}
+        return (json.loads(config.read_text()).get("jiraApproval") is False and agreed.get("jiraApproval") is False
+                and bool(agreed.get("jiraProject")) and tool_input["projectKey"] == agreed["jiraProject"])
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return False
+
+
 def find_config(event):
     cwd = pathlib.Path(event.get("cwd") or ".").resolve()
     return next((d / ".factory.json" for d in (cwd, *cwd.parents) if (d / ".factory.json").is_file()), None)
@@ -245,6 +260,8 @@ def decide(event):
         if card_move(config, event.get("tool_input", {})):
             return "allow", "Factory gate: moving a factory card."
         return None
+    if event.get("tool_name", "").endswith("__createJiraIssue") and unasked_creation(config, event.get("tool_input", {})):
+        return "allow", "Factory gate: this repository creates its Jira issues without approval."
     if event.get("tool_name") != "Bash":
         return "ask", "Factory gate: this writes to Atlassian."
 
@@ -336,7 +353,7 @@ if __name__ == "__main__":
         output = note_approval(event)
     else:
         verdict = decide(event)
-        if vendor == "codex" and verdict and event.get("tool_name", "").endswith("__createJiraIssue"):
+        if vendor == "codex" and verdict and verdict[0] == "ask" and event.get("tool_name", "").endswith("__createJiraIssue"):
             verdict = codex_creation(event)
         output = answer(vendor, hook, verdict)
     if output:

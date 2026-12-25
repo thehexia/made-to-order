@@ -21,6 +21,9 @@ argument-hint: "[JIRA_PROJECT_KEY]"
   - Never finish a turn with an unanswered interactive dialog, and never take a missing or empty answer as a choice.
 - `approve jira` is the exception: the user has to type it as a message of its own, because the gate does not see answers given in a
   question tool. Ask for it in a message and end your turn. It lasts until the turn it starts ends.
+- With `"jiraApproval": false` in `.factory.json`, skip `approve jira`: create the Epic or cards without asking, then list them with their
+  keys. If the gate stops one anyway, ask as above, and say that the setting counts once it is on GitHub's default branch.
+  Never add or change this setting unless the user asks.
 - If the gate refuses a command, do what its message says and do not look for a way around it. If a sandbox blocks a command these
   steps call for, run the same command again with a request to run outside it.
 - Commands are written as `/factory:<name>`. When you tell the user to run one, write it the way this tool starts skills.
@@ -45,6 +48,8 @@ Set up the factory in the current repository. Requested Jira project key: $ARGUM
    ```
 4. If `.factory.json` does not exist, create it as `{ "jiraProject": "<KEY>" }`. If no key was given,
    list the Jira projects the user can create in and ask which one. Keep an existing file unless a key was given.
+   If it has no `jiraApproval`, ask whether to approve Epics and cards before they are created (recommended) or have them created
+   without asking. Save the answer as `"jiraApproval": true` or `false`.
 5. If `.factory.json` has no `verify`, propose one: the commands every card must pass before its PR, run in order from the
    repository root. Take them from what the repository already has (package scripts, Makefile, CI workflows), quick ones
    first. Each card is built in a fresh worktree, so start with the install command if the checks need one, such as
@@ -56,6 +61,7 @@ Set up the factory in the current repository. Requested Jira project key: $ARGUM
 7. Commit what this setup created, by name and without pushing: `.factory.json`, `openspec/`, and the OpenSpec files
    `git status` shows in the folders for each tool, such as `.claude/` and `.agents/`. Feature worktrees only see committed files.
 8. If the repository still has Spec Kit's `.specify/` or `specs/`, leave them and tell the user to run `/factory:migrate` once.
-9. If there is a `verify` list, say that it runs without asking once this commit is on GitHub's default branch.
+9. If there is a `verify` list, or `jiraApproval` is `false`, say that it takes effect without asking once this commit is on
+   GitHub's default branch.
 10. Tell the user the next step: `/factory:feature <feature or EPIC-KEY>`, then `/factory:next` for the cards,
    and `/factory:build` once they exist.

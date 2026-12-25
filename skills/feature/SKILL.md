@@ -21,6 +21,9 @@ argument-hint: "<feature description | EPIC-KEY>"
   - Never finish a turn with an unanswered interactive dialog, and never take a missing or empty answer as a choice.
 - `approve jira` is the exception: the user has to type it as a message of its own, because the gate does not see answers given in a
   question tool. Ask for it in a message and end your turn. It lasts until the turn it starts ends.
+- With `"jiraApproval": false` in `.factory.json`, skip `approve jira`: create the Epic or cards without asking, then list them with their
+  keys. If the gate stops one anyway, ask as above, and say that the setting counts once it is on GitHub's default branch.
+  Never add or change this setting unless the user asks.
 - If the gate refuses a command, do what its message says and do not look for a way around it. If a sandbox blocks a command these
   steps call for, run the same command again with a request to run outside it.
 - Commands are written as `/factory:<name>`. When you tell the user to run one, write it the way this tool starts skills.
@@ -39,7 +42,7 @@ Proposing the change is the only stage this does.
 2. If the input is an issue key, read it and use its summary and description. If it is not an Epic, ask before going on.
 3. Ask the user questions, as described under "Questions first". Do not draft, create or write anything before this.
 4. Without an Epic yet, draft one that reflects the answers, show it, ask the user to reply
-   `approve jira`, and create it in `jiraProject`.
+   `approve jira`, and create it in `jiraProject`. With `"jiraApproval": false`, create it without asking.
    Never invent a key.
 5. Pick a short kebab-case `<name>` that starts with a letter. It names both the worktree and the OpenSpec change;
    the factory finds the change by it, so they must match.
