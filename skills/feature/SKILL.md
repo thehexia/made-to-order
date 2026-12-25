@@ -51,7 +51,7 @@ The proposal is written in one go, so a guess made there is expensive to undo. S
    user would notice, edge cases and failures, data that is kept, and how they will know it works. Two reasonable
    people building different things from this request means there is a choice to ask about.
 3. Ask the ones that matter most, up to five, with `AskUserQuestion` (four at most per call). Put your recommended
-   answer first and say what each option leads to. Without that tool, ask in a message and wait for the reply.
+   answer first and say what each option leads to. Without that tool, ask one question per message and wait for each reply.
    Do not ask about details of the code the user would not notice.
 4. If an answer opens a new choice of that size, ask one more round. Then go on.
 

@@ -34,7 +34,7 @@ several features, ask which one.
 
 At `propose`, `proposal.md` also needs its `Epic: KEY-123` line under the title; `/factory:feature` says how to get the key.
 If it has no `## Decisions` section yet, ask the user the open questions before writing more: read the choices the feature
-leaves open, ask up to five (`AskUserQuestion` if you have it), and record them under `## Decisions` and what you assumed under `## Assumptions`.
+leaves open, ask up to five (with `AskUserQuestion`, or else one per message), and record them under `## Decisions` and what you assumed under `## Assumptions`.
 
 If the feature has `problems`, show them first and fix them with the user before running the stage.
 
