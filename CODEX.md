@@ -7,10 +7,26 @@ The skills are written for Claude Code. In Codex, read them with these replaceme
 | `/factory:<name>` | `$factory:<name>`, also when you tell the user what to run |
 | `$ARGUMENTS`, left as is | what the user wrote along with the skill's name |
 | The plugin's folder: `${...PLUGIN_ROOT}`, left as is | the absolute path of the folder holding this file. The gate accepts no variables, so write it out |
-| `AskUserQuestion` | ask in a message, then end your turn and wait |
+| `AskUserQuestion` | ask in messages, one question at a time, as described under "Questions" |
 | Running a skill as a skill | open that skill's `SKILL.md` and follow it |
 | The `factory:reviewer` subagent | a new subagent told to follow `agents/reviewer.md`, given the diff's base branch, the card and its criteria. If you cannot start one, ask the user to run `/review` and tell you the result |
 | `transitionJiraIssue` and other Atlassian tools | the same tools, from an MCP server whose name contains `atlassian` |
+
+## Questions
+
+Ask one question per message, then end your turn and wait for the answer. Never list the questions together, even when
+you already know them all, and do not say what the later ones are. Lay each one out like this:
+
+    Question 1 of about 4: Who can see a shared list?
+
+    A. Only people with the link (recommended): simplest, but anyone they forward it to can see it
+    B. Only people you invite: needs accounts
+    C. Everyone
+
+    Reply with a letter, or in your own words.
+
+Use each answer to choose the next question: drop those it settles, and change those it affects. If the user answers several at
+once or says to decide for them, go along with that. Write nothing until the last one is answered.
 
 ## Worktrees
 
