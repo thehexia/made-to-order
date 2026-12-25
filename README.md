@@ -108,7 +108,7 @@ list are left to the reviewer and to you.
 
 A finished change is archived: OpenSpec merges its requirements into `openspec/specs/` and moves it to
 `openspec/changes/archive/`. The factory does this without asking, in the pull request of the card that finishes the
-last task, so the main specs change when that PR merges. If cards were built side by side, no branch has all the
+last task, so the main specs change when that PR merges. If cards were built side by side, as before 1.7.0, no branch has all the
 work, so `/factory:sync` opens a small `<EPIC>-archive` PR once they are merged.
 `openspec archive --yes` would archive unfinished changes too; `factory.py archive` refuses to.
 
@@ -137,10 +137,10 @@ In repositories with a `.factory.json`, `hooks/gate.py`:
 
 - **Runs without asking:** `factory.py`, `openspec` except `init` and `archive`, reading (`status`, `diff`, `log`, `show`), `git fetch origin`, `add` by file name, `commit -m`,
   switching to `spec/` and `KEY-123-` branches, adding a feature worktree, pushing a `KEY-123-` branch,
-  and `gh pr create` to this repository.
-- **Asks:** other pushes and PRs, pushing a card that changes the `verify` list, commands that discard work, and Atlassian writes
+  `gh pr create` to this repository, and `gh stack link` with PR numbers.
+- **Asks:** other pushes and PRs, including `gh stack` commands that push or open them, pushing a card that changes the `verify` list, commands that discard work, and Atlassian writes
   (creating issues can be [turned off](#creating-cards-without-approval)).
-- **Blocks:** `gh pr merge`, and a card's push or PR until its [checks](#checks) have passed.
+- **Blocks:** `gh pr merge` and `gh stack merge`, and a card's push or PR until its [checks](#checks) have passed.
 - **Leaves to your permission rules:** everything else, including any chained or substituted command.
 
 In Codex the same rules apply through `hooks/codex.json`, with two differences. Codex ignores a hook that asks, so
@@ -152,6 +152,17 @@ It reads command text, and allowed commits still run the repository's git hooks,
 against mistakes, not a security boundary. Protect your default branch on GitHub.
 Test it with `python3 hooks/test_gate.py`.
 
+## Stacked pull requests
+
+Each card gets its own branch and pull request, and a feature's cards form one
+[GitHub stack](https://docs.github.com/en/pull-requests/get-started/about-stacked-prs): each builds on the one before and shows only its own
+changes. `build` opens each pull request, then joins them with `gh stack link`. Install the extension once with
+`gh extension install github/gh-stack`; without it they are still based on each other, but GitHub does not treat them as a stack.
+
+Merge from the bottom up, or merge one on GitHub or with `gh stack merge` to take everything below it too. GitHub then rebases what is left,
+and the next card starts from there. Merging stays yours: the gate blocks `gh stack merge` as it does `gh pr merge`.
+Stacked pull requests are in public preview at GitHub.
+
 ## Low input
 
 To take part in the spec and then walk away, set this in `.factory.json` and push it to your default branch:
@@ -162,7 +173,6 @@ To take part in the spec and then walk away, set this in `.factory.json` and pus
 cards, builds every one, checks and reviews each, and opens the pull requests, without stopping in between. The Epic and cards need no
 approval either, unless you also set `"jiraApproval": true`.
 
-- The cards are built as one stack, each on the one before, so merge the pull requests in the order the report gives.
 - A card whose code cannot be finished (its checks or review still fail after a few tries) is set aside, not pushed, and so are the cards that depend on it. The rest go on.
 - Choices the spec left open are listed in the pull request under "Decided without you". Risky ones set the card aside instead.
 - It never merges. Run `/factory:sync` after you have, to move the cards to Done.
@@ -197,7 +207,7 @@ Create the cards first. Then, for one card per run:
 
     FACTORY_UNATTENDED=1 claude -p "/factory:build" \
       --permission-mode acceptEdits \
-      --allowedTools "Skill" "Bash(git:*)" "Bash(gh pr create:*)"
+      --allowedTools "Skill" "Bash(git:*)" "Bash(gh pr create:*)" "Bash(gh stack link:*)"
 
 With `FACTORY_UNATTENDED=1`, pushes and PRs outside the expected forms are blocked outright.
 Merging and other Atlassian writes stay blocked; card status moves are allowed, and so is creating issues if it

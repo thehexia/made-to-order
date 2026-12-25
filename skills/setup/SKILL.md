@@ -64,7 +64,9 @@ Set up the factory in the current repository. Requested Jira project key: $ARGUM
    confirm or change it; anything runnable works, including their own script. Save it as `"verify": ["...", "..."]`,
    and run `python3 -I "${CLAUDE_PLUGIN_ROOT}/hooks/factory.py" verify` once. If a check fails, show it and ask whether to
    drop it or fix the cause first. If the user wants none, leave `verify` out and say that nothing will be enforced.
-6. Check `gh auth status` and `git remote -v`, and report anything missing.
+6. Check `gh auth status` and `git remote -v`, and report anything missing. If `gh stack --help` fails, ask whether to install GitHub's
+   extension for stacked pull requests with `gh extension install github/gh-stack`. Without it the pull requests still build on each other,
+   but GitHub does not show or merge them as a stack.
 7. Commit what this setup created, by name and without pushing: `.factory.json`, `openspec/`, and the OpenSpec files
    `git status` shows in the folders for each tool, such as `.claude/` and `.agents/`. Feature worktrees only see committed files.
 8. If the repository still has Spec Kit's `.specify/` or `specs/`, leave them and tell the user to run `/factory:migrate` once.

@@ -16,6 +16,7 @@ CASES = {
         "git push -u origin NZRO-2-login", "gh auth status", "git fetch origin", "openspec new change login",
         'openspec instructions tasks --change "login" --json', "openspec validate login --json",
         'gh pr create --title "NZRO-2: login (form)" --base main --body-file /tmp/body.md',
+        "git switch -c NZRO-3-form origin/NZRO-2-login", "gh stack link 41 42 43",
     ],
     # Falls through to the normal permission rules.
     None: [
@@ -24,14 +25,16 @@ CASES = {
         "git -C /other status", "git config alias.st '!sh'", "git commit --no-verify -m x", "git commit --amend -m x",
         "git add .", "git add -A", "git add -f .env", "git add .env", "git checkout -- .", "git remote set-url origin x",
         "git diff {--output=x,y}", "gh auth status -t", "gh api repos/a/b", "ls",
-        "openspec archive login -y", "openspec init", "openspec list --store x", "git fetch /other",
+        "openspec archive login -y", "openspec init", "openspec list --store x", "git fetch /other", "gh stack view",
     ],
     "ask": [
         "git push origin main", "git push --force origin NZRO-2-x", "git push -u origin NZRO-2-x:main",
         "git push -u origin NZRO-2-x && ls", "gh pr create --repo other/repo --title t", "git reset --hard",
         "git worktree remove x", "gh pr create --title t --body-file ~/.ssh/id_rsa",
+        "gh stack link NZRO-2-x NZRO-3-y", "gh stack link 41 NZRO-3-y", "gh stack link --open 41 42", "gh stack link 41",
+        "gh stack submit --auto", "gh stack push", "gh stack sync", "gh stack link 41 42 && ls",
     ],
-    "deny": ["gh pr merge 3", "git status; gh pr merge 3"],
+    "deny": ["gh pr merge 3", "git status; gh pr merge 3", "gh stack merge 7", "git status && gh stack merge --yes"],
 }
 
 

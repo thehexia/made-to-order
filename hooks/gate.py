@@ -111,6 +111,9 @@ def expected_gh(args):
     group, verb, rest = (args + ["", ""])[0], (args + ["", ""])[1], args[2:]
     if group == "repo" and verb == "view":
         return options(rest, (), ("--json",)) == []
+    if group == "stack" and verb == "link":
+        # By PR number only: given a branch, it would push it and open a PR without the checks.
+        return len(rest) > 1 and all(re.fullmatch(r"[1-9]\d*", a) for a in rest)
     if group == "pr" and verb in ("list", "view"):
         return options(rest, (), ("--json", "--state", "--limit", "--head")) is not None
     if group == "pr" and verb == "create":
@@ -271,7 +274,7 @@ def decide(event):
         return "ask", "Factory gate: this writes to Atlassian."
 
     command = event.get("tool_input", {}).get("command", "")
-    if re.search(r"\bgh\b[^;&|\n]*\bpr\s+merge\b", command):
+    if re.search(r"\bgh\b[^;&|\n]*\bpr\s+merge\b|\bgh\s+stack\s+merge\b", command):
         return "deny", "Factory gate: merging is left to a person."
     argv = words(command)
     if expected(argv):
@@ -280,11 +283,11 @@ def decide(event):
             return verdict if verdict[0] else None
         return "allow", "Factory gate: expected factory command."
 
-    outward = re.search(r"\bgit\b[^;&|\n]*\bpush\b|\bgh\b[^;&|\n]*\bpr\s+create\b", command)
+    outward = re.search(r"\bgit\b[^;&|\n]*\bpush\b|\bgh\b[^;&|\n]*\bpr\s+create\b|\bgh\s+stack\s+(link|push|submit|sync)\b", command)
     # Set by whoever launches an unattended run; a command Claude runs cannot set it for this hook.
     if outward and os.environ.get("FACTORY_UNATTENDED") == "1":
-        return "deny", ("Factory gate (unattended): run exactly `git push -u origin <KEY-123-slug>` or "
-                        "`gh pr create ... --body-file <file>`, alone, with no chaining or substitution.")
+        return "deny", ("Factory gate (unattended): run exactly `git push -u origin <KEY-123-slug>`, "
+                        "`gh pr create ... --body-file <file>` or `gh stack link <PR numbers>`, alone, with no chaining or substitution.")
     if outward:
         return "ask", "Factory gate: this push or PR is not one of the expected forms."
     if re.search(r"\bgit\b[^;&|\n]*(\breset\b.*--hard|\bclean\b|\bbranch\b.*\s-D\b|\bworktree\s+remove\b)", command):

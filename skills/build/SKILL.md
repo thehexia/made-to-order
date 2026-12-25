@@ -57,9 +57,13 @@ reason to stop building. Run `factory:sync` once before picking the first card.
    Take the card's task IDs from its group in `tasks.md`.
 2. If the factory's own files (`openspec/`, `.factory.json`) have uncommitted changes, commit them without asking.
    If there are other uncommitted changes, leave them out of every commit, and stop to ask only if they overlap this card.
-3. Create a branch named `<KEY>-<short-slug>`. Base it on the branch of an unmerged card listed in its `depends`;
-   otherwise on the feature's `spec/` branch if it has commits not yet in the default branch; otherwise on
-   the default branch.
+3. Create a branch named `<KEY>-<short-slug>`. A feature's cards form one stack, each on top of the one before. Run
+   `git fetch origin` and `gh pr list --state all --limit 100 --json number,state,headRefName,baseRefName`, and base the branch on:
+   - `origin/<branch>` of the feature's top open card PR, the one no other open card PR has as its base. Use the `origin/`
+     copy, because GitHub rebases the rest of a stack when its lower PRs merge;
+   - with no open card PR, `origin/<default-branch>` if any card has merged, otherwise the feature's `spec/` branch.
+
+   If the card depends on one that has neither merged nor an open PR, that one comes first.
 4. Move the card, and the Epic if it has not started, to `started`. Then run `openspec-apply-change` for this
    change, limited to this card's task IDs: stop after them even though other tasks remain. Commit, then verify as described below.
 5. Have a fresh subagent review the diff against the card's base branch: `factory:reviewer` if it is there, otherwise a new one
@@ -69,11 +73,15 @@ reason to stop building. Run `factory:sync` once before picking the first card.
 6. Run `python3 -I "${CLAUDE_PLUGIN_ROOT}/hooks/factory.py" archive` alone. It archives the change, updating the
    main specs, only when every task is done on this branch, which is normally the last card. If it archives, stage
    and commit exactly the paths it prints. Never ask about it, and never archive any other way.
-   Verify once more; it returns at once if nothing changed. Then push and open a PR with `gh pr create`, titled `<KEY>: <summary>`, with the base set to the card branch used in step 3, or else
+   Verify once more; it returns at once if nothing changed. Then push and open a PR with `gh pr create`, titled `<KEY>: <summary>`, with the base set to the card branch used in step 3 (without `origin/`), or else
    the default branch (never the local `spec/` branch; its commits ride along in the PR).
    Never merge. Run the push and the PR command each on its own, as
    `git push -u origin <branch>` and `gh pr create --title "..." --base <base> --body-file <file>`.
-7. Move the card to `review`, then report the PR link.
+7. If its base is another card's branch, make them a stack on GitHub: run `gh stack link <number> <number> ...` alone, with the numbers of
+   the feature's open card PRs from bottom to top, this one last. Give PR numbers only, never branches, which it would push itself. Use no
+   other `gh stack` command that changes GitHub. If it is missing or fails, leave the PRs as they are, since their bases already
+   chain them, and report why.
+8. Move the card to `review`, then report the PR link.
 
 ## Verify
 
@@ -98,7 +106,7 @@ get a pass. If a check is wrong, or fails without this card's changes too, stop 
 
 - With `all`, go on to the next card. Each still gets its own branch, review and PR.
   Stop the whole run, and say why and which cards remain, if the checks still fail, the reviewer's findings are
-  unresolved after two rounds, a push or PR fails, a card depends on two or more unmerged branches,
+  unresolved after two rounds, a push or PR fails,
   or the work needs a decision the spec does not answer. Never build on top of a card that failed.
   End with a table of cards, PR links and each PR's base.
 - Otherwise stop. If more cards remain, ask once whether to build all of them; if yes, continue as `all`.
@@ -107,12 +115,9 @@ get a pass. If a check is wrong, or fails without this card's changes too, stop 
 
 The user is away, so finish as many cards as can be finished well. These replace what is said above:
 
-- **Order and base:** build the cards as one stack in dependency order. Base each on the last card finished, in this run or an
-  earlier one, whose PR is still open; with none, use step 3's other choices. That way a card never waits for two unmerged branches,
-  and the last card archives the change.
 - **A card whose code cannot be finished:** its checks still fail after three runs, findings remain after two review rounds, or its push
   or PR fails. Commit what there is on its branch, do not push it, and set it aside with every card that depends on it. Go on with the
-  others, based on the last card that was finished. Stop only when no card is left or the cause would stop them all, such as no
+  others, on top of the last card that was finished. Stop only when no card is left or the cause would stop them all, such as no
   access to GitHub.
 - **A decision the spec does not answer:** take the simplest choice that fits the spec, and list it in the PR under
   `## Decided without you`. Set the card aside instead if the choice could lose data, weaken security, cost money or be hard to undo.
