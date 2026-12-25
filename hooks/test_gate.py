@@ -113,6 +113,11 @@ class Gate(unittest.TestCase):
             self.assertEqual("disable-model-invocation: true" in skill.read_text(),
                              policy.is_file() and "allow_implicit_invocation: false" in policy.read_text(), skill)
 
+    def test_skills_share_their_working_rules(self):
+        skills = list((pathlib.Path(GATE).parents[1] / "skills").glob("*/SKILL.md"))
+        rules = {s.read_text().split("## Working rules\n", 1)[1].split("\n## ", 1)[0] for s in skills}
+        self.assertEqual(len(rules), 1)
+
     def test_only_its_own_script(self):
         script = pathlib.Path(GATE).with_name("factory.py")
         with tempfile.TemporaryDirectory() as repo:

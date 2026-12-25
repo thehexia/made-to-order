@@ -15,7 +15,7 @@ import shlex
 import subprocess
 import sys
 
-APPROVAL = "approve jira"  # What a Codex user replies to let issues be created.
+APPROVAL = "approve jira"  # What the user replies to let issues be created, where the tool cannot ask them.
 
 # Outside quotes only these characters pass, so nothing can chain, redirect, substitute or glob.
 PLAIN = re.compile(r"[A-Za-z0-9 ._/:@,=+\-]*")
@@ -324,7 +324,7 @@ def answer(vendor, hook, verdict):
         return None  # PermissionRequest approves it, if Codex asks at all.
     if decision == "ask":
         # Codex runs the call anyway when a hook answers "ask", so refuse and hand it to the person.
-        reason += " Codex cannot ask about this here. Stop, and tell the user exactly what to run or do themselves."
+        reason += " It cannot be approved here. Stop, and tell the user exactly what to run or do themselves."
     return {"hookEventName": hook, "permissionDecision": "deny", "permissionDecisionReason": reason}
 
 
