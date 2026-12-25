@@ -234,12 +234,17 @@ def card_move(config, tool_input):
         return False
 
 
+def approval_off(settings):
+    """Low input turns approval off unless `jiraApproval` says otherwise."""
+    return settings.get("jiraApproval", settings.get("lowInput") is not True) is False
+
+
 def unasked_creation(config, tool_input):
     """An issue in this repo's project, where both this checkout and GitHub's default branch turn approval off."""
     try:
         ref = default_branch(config.parent)
         agreed = json.loads(git(config.parent, "show", f"{ref}:./.factory.json") or "") if ref else {}
-        return (json.loads(config.read_text()).get("jiraApproval") is False and agreed.get("jiraApproval") is False
+        return (approval_off(json.loads(config.read_text())) and approval_off(agreed)
                 and bool(agreed.get("jiraProject")) and tool_input["projectKey"] == agreed["jiraProject"])
     except (OSError, ValueError, KeyError, TypeError, AttributeError):
         return False

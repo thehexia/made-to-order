@@ -20,16 +20,21 @@ disable-model-invocation: true
   - Never finish a turn with an unanswered interactive dialog, and never take a missing or empty answer as a choice.
 - `approve jira` is the exception: the user has to type it as a message of its own, because the gate does not see answers given in a
   question tool. Ask for it in a message and end your turn. It lasts until the turn it starts ends.
-- With `"jiraApproval": false` in `.factory.json`, skip `approve jira`: create the Epic or cards without asking, then list them with their
-  keys. If the gate stops one anyway, ask as above, and say that the setting counts once it is on GitHub's default branch.
-  Never add or change this setting unless the user asks.
+- With `"jiraApproval": false` in `.factory.json`, or low input without a `jiraApproval`, skip `approve jira`: create the Epic or cards
+  without asking, then list them with their keys. If the gate stops one anyway, ask as above, and say that the setting counts once it is
+  on GitHub's default branch.
+- `"lowInput": true` in `.factory.json` is low input: the user takes part until they accept the proposal, then is away until every card has
+  a pull request. After that acceptance, do not ask, offer a choice or end the turn between stages, cards or steps. Where these
+  steps say to ask, take the option you would recommend and note it for the final report. Where they say to stop, first see whether
+  other work can go on. Merging is still left to the user, and the gate's rules still hold.
+- Never add or change either setting unless the user asks.
 - If the gate refuses a command, do what its message says and do not look for a way around it. If a sandbox blocks a command these
   steps call for, run the same command again with a request to run outside it.
 - Commands are written as `/factory:<name>`. When you tell the user to run one, write it the way this tool starts skills.
 
 ## This skill
 
-Do exactly one stage of an existing feature, then stop. New features begin with `/factory:feature`; if the user
+Do exactly one stage of an existing feature, then stop (in low input, see the end). New features begin with `/factory:feature`; if the user
 gave a new description here ($ARGUMENTS), tell them to use that and stop.
 
 ## Find the stage
@@ -61,7 +66,15 @@ If the feature has `problems`, show them first and fix them with the user before
 1. Before running, say in two lines which stage this is and what it produces.
 2. Run it as a skill.
 3. Summarize the result, including open questions and assumptions, and say what to check.
-4. At `cards` with `"jiraApproval": false`, count it as accepted and go to step 5. Otherwise ask whether to accept, revise or pause. To revise a proposal, use `openspec-update-change`.
+4. At `cards`, where the rules above skip approval, count it as accepted and go to step 5. Otherwise ask whether to accept, revise or pause. To revise a proposal, use `openspec-update-change`.
 5. On accept, commit without asking: stage only the files this stage created or changed, with a message such as
    `spec(<feature>): <stage>`. Never `git add -A`, and do not push. Report the commit.
 6. End by saying which command comes next. Do not start it yourself.
+
+## In low input
+
+This picks the feature up where it stands and takes it to the end. At `propose`, run the stage as above, and when you ask whether to
+accept, say that accepting creates the cards, then builds, pushes and opens a pull request for each one without asking again.
+After that, or if the feature is already past it, do not stop: create the cards if they are missing, commit them, then read
+`${CLAUDE_PLUGIN_ROOT}/skills/build/SKILL.md` and follow it for `all`. If every card already has a pull request, only run `factory:sync`.
+Fix `problems` yourself where the files settle the answer.

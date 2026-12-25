@@ -21,9 +21,14 @@ argument-hint: "[CARD-KEY | all]"
   - Never finish a turn with an unanswered interactive dialog, and never take a missing or empty answer as a choice.
 - `approve jira` is the exception: the user has to type it as a message of its own, because the gate does not see answers given in a
   question tool. Ask for it in a message and end your turn. It lasts until the turn it starts ends.
-- With `"jiraApproval": false` in `.factory.json`, skip `approve jira`: create the Epic or cards without asking, then list them with their
-  keys. If the gate stops one anyway, ask as above, and say that the setting counts once it is on GitHub's default branch.
-  Never add or change this setting unless the user asks.
+- With `"jiraApproval": false` in `.factory.json`, or low input without a `jiraApproval`, skip `approve jira`: create the Epic or cards
+  without asking, then list them with their keys. If the gate stops one anyway, ask as above, and say that the setting counts once it is
+  on GitHub's default branch.
+- `"lowInput": true` in `.factory.json` is low input: the user takes part until they accept the proposal, then is away until every card has
+  a pull request. After that acceptance, do not ask, offer a choice or end the turn between stages, cards or steps. Where these
+  steps say to ask, take the option you would recommend and note it for the final report. Where they say to stop, first see whether
+  other work can go on. Merging is still left to the user, and the gate's rules still hold.
+- Never add or change either setting unless the user asks.
 - If the gate refuses a command, do what its message says and do not look for a way around it. If a sandbox blocks a command these
   steps call for, run the same command again with a request to run outside it.
 - Commands are written as `/factory:<name>`. When you tell the user to run one, write it the way this tool starts skills.
@@ -33,6 +38,7 @@ argument-hint: "[CARD-KEY | all]"
 Build: $ARGUMENTS
 
 - A card key builds that card. Nothing builds the next card in dependency order that has no PR.
+- In low input, nothing means `all`, and "In low input" below changes some of the steps.
 - `all` is the user's approval for every card with no PR: list them in dependency order, then build each one
   with the steps below without asking in between.
 
@@ -96,3 +102,23 @@ get a pass. If a check is wrong, or fails without this card's changes too, stop 
   or the work needs a decision the spec does not answer. Never build on top of a card that failed.
   End with a table of cards, PR links and each PR's base.
 - Otherwise stop. If more cards remain, ask once whether to build all of them; if yes, continue as `all`.
+
+## In low input
+
+The user is away, so finish as many cards as can be finished well. These replace what is said above:
+
+- **Order and base:** build the cards as one stack in dependency order. Base each on the last card finished, in this run or an
+  earlier one, whose PR is still open; with none, use step 3's other choices. That way a card never waits for two unmerged branches,
+  and the last card archives the change.
+- **A card whose code cannot be finished:** its checks still fail after three runs, findings remain after two review rounds, or its push
+  or PR fails. Commit what there is on its branch, do not push it, and set it aside with every card that depends on it. Go on with the
+  others, based on the last card that was finished. Stop only when no card is left or the cause would stop them all, such as no
+  access to GitHub.
+- **A decision the spec does not answer:** take the simplest choice that fits the spec, and list it in the PR under
+  `## Decided without you`. Set the card aside instead if the choice could lose data, weaken security, cost money or be hard to undo.
+- **No subagents:** review the diff yourself against `agents/reviewer.md`, and say in the PR that nobody else reviewed it.
+- **Commands:** use only the forms these steps give, because anything else may wait for an approval nobody is there to give.
+
+If the run is cut short, `/factory:next` continues it. End with one report: a table of cards with their PR links and bases, in the
+order to merge them; the cards set aside, why, and what each needs from the user; everything decided without them; and that
+`/factory:sync` moves the cards to Done after merging.

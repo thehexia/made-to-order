@@ -45,7 +45,7 @@ It needs a GitHub remote. Start the tool in the repository and run the setup wit
 |---|---|
 | `/factory:setup NZRO` | `$factory:setup NZRO` |
 
-It adds OpenSpec, writes `.factory.json`, asks whether Jira issues need [your approval](#creating-cards-without-approval),
+It adds OpenSpec, writes `.factory.json`, asks whether you want [low input](#low-input),
 proposes the [checks](#checks) each card must pass, and commits them. Push that commit to
 your default branch, so those settings take effect. If you use both tools in one repository, tell it so and it sets up OpenSpec for both.
 
@@ -69,6 +69,8 @@ differ. The rest of this page uses Claude Code's commands.
    design and tasks in one step
 3. `/factory:next` creates the cards, one per task group
 4. `/factory:build` for one card, or `/factory:build all` for every remaining card without stopping between
+
+In [low input](#low-input), step 2 goes on to do 3 and 4 by itself.
 
 Each feature gets its own worktree under `.claude/worktrees/`, named after its OpenSpec change, and its cards are built there.
 Remove it with `git worktree remove` once the feature is merged.
@@ -150,9 +152,30 @@ It reads command text, and allowed commits still run the repository's git hooks,
 against mistakes, not a security boundary. Protect your default branch on GitHub.
 Test it with `python3 hooks/test_gate.py`.
 
+## Low input
+
+To take part in the spec and then walk away, set this in `.factory.json` and push it to your default branch:
+
+    "lowInput": true
+
+`/factory:feature` still asks its questions and has you accept the proposal. Accepting is the last thing you do: it then creates the
+cards, builds every one, checks and reviews each, and opens the pull requests, without stopping in between. The Epic and cards need no
+approval either, unless you also set `"jiraApproval": true`.
+
+- The cards are built as one stack, each on the one before, so merge the pull requests in the order the report gives.
+- A card whose code cannot be finished (its checks or review still fail after a few tries) is set aside, not pushed, and so are the cards that depend on it. The rest go on.
+- Choices the spec left open are listed in the pull request under "Decided without you". Risky ones set the card aside instead.
+- It never merges. Run `/factory:sync` after you have, to move the cards to Done.
+- If the run is cut short, `/factory:next` picks it up.
+
+Nobody is there to check the work, so give it good [checks](#checks). Your tool also has permission settings of its own, for
+editing files and running other commands, and a prompt from those still stops the run. Before you leave, use a mode that lets it
+work, such as Claude Code's auto mode, and keep the computer awake.
+
 ## Creating cards without approval
 
-By default you approve every Epic and card before it is created. To have them created straight away, set this in `.factory.json`:
+By default you approve every Epic and card before it is created. To drop only that approval and keep the other stops, set this in
+`.factory.json`:
 
     "jiraApproval": false
 

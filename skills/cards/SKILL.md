@@ -19,9 +19,14 @@ description: Turn the current OpenSpec change's tasks.md into Jira cards, one pe
   - Never finish a turn with an unanswered interactive dialog, and never take a missing or empty answer as a choice.
 - `approve jira` is the exception: the user has to type it as a message of its own, because the gate does not see answers given in a
   question tool. Ask for it in a message and end your turn. It lasts until the turn it starts ends.
-- With `"jiraApproval": false` in `.factory.json`, skip `approve jira`: create the Epic or cards without asking, then list them with their
-  keys. If the gate stops one anyway, ask as above, and say that the setting counts once it is on GitHub's default branch.
-  Never add or change this setting unless the user asks.
+- With `"jiraApproval": false` in `.factory.json`, or low input without a `jiraApproval`, skip `approve jira`: create the Epic or cards
+  without asking, then list them with their keys. If the gate stops one anyway, ask as above, and say that the setting counts once it is
+  on GitHub's default branch.
+- `"lowInput": true` in `.factory.json` is low input: the user takes part until they accept the proposal, then is away until every card has
+  a pull request. After that acceptance, do not ask, offer a choice or end the turn between stages, cards or steps. Where these
+  steps say to ask, take the option you would recommend and note it for the final report. Where they say to stop, first see whether
+  other work can go on. Merging is still left to the user, and the gate's rules still hold.
+- Never add or change either setting unless the user asks.
 - If the gate refuses a command, do what its message says and do not look for a way around it. If a sandbox blocks a command these
   steps call for, run the same command again with a request to run outside it.
 - Commands are written as `/factory:<name>`. When you tell the user to run one, write it the way this tool starts skills.
@@ -36,7 +41,7 @@ description: Turn the current OpenSpec change's tasks.md into Jira cards, one pe
 4. Skip any group that already has a card key recorded in `tasks.md`, so reruns do not duplicate. If such a
    group has no `Depends:` line, propose one and include it in the list.
 5. Show the whole drafted list and ask the user to reply `approve jira`. Create the cards in the turn that reply starts.
-   With `"jiraApproval": false`, go straight on instead.
+   Where the rules above skip that approval, go straight on instead.
 6. Create the cards as Stories with the Atlassian tools, with the `Epic:` key from `proposal.md` as their parent.
    If there is no Epic key, ask for one or create the Epic first, with the same approval as the cards.
    If those tools are unavailable, say so; never invent keys.

@@ -138,6 +138,15 @@ class Gate(unittest.TestCase):
                 save(jiraApproval=value)
                 self.assertEqual(create(), "ask")
 
+            save(lowInput=True)
+            self.assertEqual(create(), "allow")  # either way of saying it, on either side
+            merge()
+            self.assertEqual([create(), create(**codex, hook="PermissionRequest")], ["allow", "allow"])
+            self.assertEqual([create("YUGI"), create(tool="executeWrite")], ["ask", "ask"])
+            for settings in ({}, {"lowInput": False}, {"lowInput": "true"}, {"lowInput": True, "jiraApproval": True}):
+                save(**settings)
+                self.assertEqual(create(), "ask")
+
     def test_codex_packaging(self):
         root = pathlib.Path(GATE).parents[1]
         claude, codex = (json.loads((root / d / "plugin.json").read_text()) for d in (".claude-plugin", ".codex-plugin"))

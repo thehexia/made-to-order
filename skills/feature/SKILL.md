@@ -21,9 +21,14 @@ argument-hint: "<feature description | EPIC-KEY>"
   - Never finish a turn with an unanswered interactive dialog, and never take a missing or empty answer as a choice.
 - `approve jira` is the exception: the user has to type it as a message of its own, because the gate does not see answers given in a
   question tool. Ask for it in a message and end your turn. It lasts until the turn it starts ends.
-- With `"jiraApproval": false` in `.factory.json`, skip `approve jira`: create the Epic or cards without asking, then list them with their
-  keys. If the gate stops one anyway, ask as above, and say that the setting counts once it is on GitHub's default branch.
-  Never add or change this setting unless the user asks.
+- With `"jiraApproval": false` in `.factory.json`, or low input without a `jiraApproval`, skip `approve jira`: create the Epic or cards
+  without asking, then list them with their keys. If the gate stops one anyway, ask as above, and say that the setting counts once it is
+  on GitHub's default branch.
+- `"lowInput": true` in `.factory.json` is low input: the user takes part until they accept the proposal, then is away until every card has
+  a pull request. After that acceptance, do not ask, offer a choice or end the turn between stages, cards or steps. Where these
+  steps say to ask, take the option you would recommend and note it for the final report. Where they say to stop, first see whether
+  other work can go on. Merging is still left to the user, and the gate's rules still hold.
+- Never add or change either setting unless the user asks.
 - If the gate refuses a command, do what its message says and do not look for a way around it. If a sandbox blocks a command these
   steps call for, run the same command again with a request to run outside it.
 - Commands are written as `/factory:<name>`. When you tell the user to run one, write it the way this tool starts skills.
@@ -34,7 +39,7 @@ Start a feature from: $ARGUMENTS
 
 If `.factory.json` or `openspec/config.yaml` is missing, ask the user to run `/factory:setup` and stop.
 
-Proposing the change is the only stage this does.
+Proposing the change is the only stage this does, except in low input, where accepting it starts the rest.
 
 ## Steps
 
@@ -42,7 +47,7 @@ Proposing the change is the only stage this does.
 2. If the input is an issue key, read it and use its summary and description. If it is not an Epic, ask before going on.
 3. Ask the user questions, as described under "Questions first". Do not draft, create or write anything before this.
 4. Without an Epic yet, draft one that reflects the answers, show it, ask the user to reply
-   `approve jira`, and create it in `jiraProject`. With `"jiraApproval": false`, create it without asking.
+   `approve jira`, and create it in `jiraProject`. Where the rules above skip that approval, create it without asking.
    Never invent a key.
 5. Pick a short kebab-case `<name>` that starts with a letter. It names both the worktree and the OpenSpec change;
    the factory finds the change by it, so they must match.
@@ -85,3 +90,12 @@ why nothing needs deciding. "I can make a reasonable assumption" is not a reason
    `spec(<feature>): <stage>`. Never `git add -A`, and do not push. Report the commit.
 6. When asking whether to accept, show the `## Assumptions` list in full, so the user can correct any of them.
 7. End by saying to run `/factory:next` to create the cards. Do not start it yourself.
+
+## In low input
+
+Your questions and this proposal are the user's whole say, so ask everything that would otherwise come up during the build.
+When you ask whether to accept, say that accepting creates the Jira cards, then builds, pushes and opens a pull request for each one
+without asking again.
+
+On accept, commit, then in the same turn read `${CLAUDE_PLUGIN_ROOT}/skills/cards/SKILL.md` and follow it, commit `tasks.md`
+as `spec(<feature>): cards`, and read `${CLAUDE_PLUGIN_ROOT}/skills/build/SKILL.md` and follow it for `all`.
